@@ -59,7 +59,8 @@ def upsert_release(conn: sqlite3.Connection, release: dict) -> None:
             :thumb_url, :discogs_url, :folder_id, :date_added, :rating,
             datetime('now')
         )
-        ON CONFLICT(instance_id) DO UPDATE SET
+        ON CONFLICT(id) DO UPDATE SET
+            instance_id    = excluded.instance_id,
             title          = excluded.title,
             artist         = excluded.artist,
             year           = excluded.year,

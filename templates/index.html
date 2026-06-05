@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Discogs Label Tool</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0e0e; --surface: #161616; --surface2: #1f1f1f;
+    --border: #2a2a2a; --accent: #f5a623; --green: #3ecf8e;
+    --red: #e84545; --blue: #4da6ff; --text: #e8e8e8; --muted: #666;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px; line-height: 1.5; min-height: 100vh; }
+
+  /* ── Layout ── */
+  .shell { display: flex; min-height: 100vh; }
+  nav { width: 220px; background: var(--surface); border-right: 1px solid var(--border);
+    padding: 24px 0; flex-shrink: 0; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  main { flex: 1; padding: 36px 40px; max-width: 1100px; }
+
+  /* ── Nav ── */
+  .nav-logo { padding: 0 20px 28px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+  .nav-logo span { font-family: 'Bebas Neue', sans-serif; font-size: 20px; color: var(--accent);
+    letter-spacing: 0.06em; }
+  .nav-logo small { display: block; font-family: 'IBM Plex Mono', monospace; font-size: 10px;
+    color: var(--muted); letter-spacing: 0.08em; margin-top: 3px; }
+  .nav-link { display: block; padding: 9px 20px; color: var(--muted); text-decoration: none;
+    font-size: 13px; transition: color .15s, background .15s; }
+  .nav-link:hover, .nav-link.active { color: var(--text); background: var(--surface2); }
+  .nav-link.active { border-left: 2px solid var(--accent); }
+
+  /* ── Page header ── */
+  .page-header { margin-bottom: 32px; }
+  h1 { font-family: 'Bebas Neue', sans-serif; font-size: 40px; letter-spacing: 0.04em;
+    color: #fff; line-height: 1; }
+  h1 span { color: var(--accent); }
+  .page-sub { color: var(--muted); font-size: 13px; margin-top: 6px; }
+
+  /* ── Config error banner ── */
+  .error-banner { background: #2a0a0a; border: 1px solid var(--red); border-radius: 6px;
+    padding: 16px 20px; margin-bottom: 28px; }
+  .error-banner h3 { color: var(--red); font-size: 13px; margin-bottom: 8px;
+    font-family: 'IBM Plex Mono', monospace; }
+  .error-banner li { color: #cc8888; font-size: 13px; margin-left: 16px; }
+
+  /* ── Stats grid ── */
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 32px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 18px 20px; }
+  .stat-card label { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.1em; display: block; margin-bottom: 8px; }
+  .stat-card .val { font-family: 'Bebas Neue', sans-serif; font-size: 36px; color: #fff;
+    line-height: 1; }
+  .stat-card .val.accent { color: var(--accent); }
+  .stat-card .val.green  { color: var(--green); }
+
+  /* ── Sync panel ── */
+  .sync-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 22px 24px; margin-bottom: 32px; }
+  .sync-panel h2 { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 16px; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .btn { font-family: 'IBM Plex Mono', monospace; font-size: 12px; padding: 9px 18px;
+    border-radius: 4px; border: none; cursor: pointer; transition: opacity .15s, transform .1s;
+    letter-spacing: 0.06em; font-weight: 600; }
+  .btn:hover { opacity: .85; }
+  .btn:active { transform: scale(.98); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+  .btn-primary { background: var(--accent); color: #111; }
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-blue { background: var(--blue); color: #111; }
+  .btn-danger { background: var(--red); color: #fff; }
+
+  /* Progress bar */
+  .progress-wrap { display: none; }
+  .progress-wrap.active { display: block; }
+  .progress-bar-track { height: 4px; background: var(--border); border-radius: 2px;
+    overflow: hidden; margin-bottom: 8px; }
+  .progress-bar-fill { height: 100%; background: var(--accent); border-radius: 2px;
+    transition: width .3s ease; }
+  .progress-msg { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); }
+  .progress-msg.done { color: var(--green); }
+  .progress-msg.error { color: var(--red); }
+
+  /* ── Last sync info ── */
+  .sync-meta { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted);
+    margin-top: 12px; }
+  .sync-meta span { color: var(--text); }
+
+  /* ── Collection table ── */
+  .search-bar { display: flex; gap: 10px; margin-bottom: 20px; }
+  .search-bar input { flex: 1; background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); padding: 9px 14px; border-radius: 4px; font-size: 13px;
+    font-family: 'IBM Plex Sans', sans-serif; outline: none; }
+  .search-bar input:focus { border-color: var(--accent); }
+  .search-bar input::placeholder { color: var(--muted); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { font-family: 'IBM Plex Mono', monospace; font-size: 10px; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--muted); padding: 0 12px 12px; text-align: left;
+    border-bottom: 1px solid var(--border); }
+  td { padding: 12px 12px; border-bottom: 1px solid #1a1a1a; vertical-align: top; }
+  tr:hover td { background: var(--surface); }
+  .td-title { font-weight: 600; color: #ddd; }
+  .td-artist { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .td-tag { display: inline-block; background: var(--surface2); border: 1px solid var(--border);
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px; padding: 2px 8px; border-radius: 3px;
+    color: #888; }
+  .td-price { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: var(--green);
+    white-space: nowrap; }
+  .td-price.na { color: var(--muted); }
+  .td-year { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--muted); }
+
+  /* Pagination */
+  .pagination { display: flex; gap: 8px; align-items: center; margin-top: 24px;
+    font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
+  .pagination a { color: var(--muted); text-decoration: none; padding: 5px 10px;
+    border: 1px solid var(--border); border-radius: 3px; }
+  .pagination a:hover { color: var(--text); border-color: var(--accent); }
+  .pagination .current { color: var(--accent); border-color: var(--accent); padding: 5px 10px; }
+  .pagination .info { color: var(--muted); margin-left: auto; }
+
+  /* ── Empty state ── */
+  .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty h3 { font-family: 'Bebas Neue', sans-serif; font-size: 28px; color: #333;
+    letter-spacing: 0.06em; margin-bottom: 8px; }
+
+  @media (max-width: 768px) {
+    .shell { flex-direction: column; }
+    nav { width: 100%; height: auto; position: static; }
+    main { padding: 20px 16px; }
+    .stats-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- Sidebar nav -->
+  <nav>
+    <div class="nav-logo">
+      <span>DISCOGS LABEL</span>
+      <small>// TOOL · PHASE 1</small>
+    </div>
+    <a href="/" class="nav-link {% if not page or page == 'dashboard' %}active{% endif %}">Dashboard</a>
+    <a href="/collection" class="nav-link {% if page == 'collection' %}active{% endif %}">Collection</a>
+  </nav>
+
+  <main>
+
+    <!-- ── CONFIG ERRORS ── -->
+    {% if config_errors %}
+    <div class="error-banner">
+      <h3>⚠ Setup required</h3>
+      <ul>{% for e in config_errors %}<li>{{ e }}</li>{% endfor %}</ul>
+      <p style="margin-top:10px;color:#888;font-size:12px;">
+        Copy <code>.env.example</code> to <code>.env</code> and add your Discogs credentials.
+        See README for instructions.
+      </p>
+    </div>
+    {% endif %}
+
+
+    <!-- ══════════════════════════════════════════════ DASHBOARD ══ -->
+    {% if not page or page == 'dashboard' %}
+
+    <div class="page-header">
+      <h1>COLLECTION <span>DATABASE</span></h1>
+      <p class="page-sub">Sync your Discogs collection · Cache market pricing · Generate labels</p>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <label>Total Records</label>
+        <div class="val accent">{{ stats.total_records or 0 }}</div>
+      </div>
+      <div class="stat-card">
+        <label>Artists</label>
+        <div class="val">{{ stats.total_artists or 0 }}</div>
+      </div>
+      <div class="stat-card">
+        <label>With Pricing</label>
+        <div class="val green">{{ stats.records_with_pricing or 0 }}</div>
+      </div>
+      <div class="stat-card">
+        <label>Year Range</label>
+        <div class="val" style="font-size:22px;padding-top:6px;">
+          {% if stats.earliest_year %}
+            {{ stats.earliest_year }}–{{ stats.latest_year }}
+          {% else %}—{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Sync controls -->
+    <div class="sync-panel">
+      <h2>Sync Controls</h2>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="startJob('sync', 'full')">↓ Full Sync</button>
+        <button class="btn btn-secondary" onclick="startJob('sync', 'incremental')">↓ Sync New</button>
+        <button class="btn btn-blue" onclick="startJob('pricing', null)">$ Refresh Pricing</button>
+        <button class="btn btn-danger" onclick="startJob('pricing', null, true)"
+          style="margin-left:auto">$ Force Reprice All</button>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progressFill" style="width:0%"></div>
+        </div>
+        <div class="progress-msg" id="progressMsg">Starting...</div>
+      </div>
+
+      {% if last_sync %}
+      <div class="sync-meta">
+        Last sync: <span>{{ last_sync.type }}</span> ·
+        <span>{{ last_sync.synced_records }}/{{ last_sync.total_records }}</span> records ·
+        completed <span>{{ last_sync.completed_at[:16] if last_sync.completed_at else '—' }}</span>
+      </div>
+      {% else %}
+      <div class="sync-meta">No sync history yet — run a Full Sync to populate your collection.</div>
+      {% endif %}
+    </div>
+
+    <!-- Quick collection preview -->
+    {% if stats.total_records %}
+    <p style="margin-bottom:16px;">
+      <a href="/collection" style="color:var(--accent);font-family:'IBM Plex Mono',monospace;
+        font-size:12px;text-decoration:none;">VIEW COLLECTION →</a>
+    </p>
+    {% endif %}
+
+
+    <!-- ════════════════════════════════════════════ COLLECTION ══ -->
+    {% elif page == 'collection' %}
+
+    <div class="page-header">
+      <h1>YOUR <span>COLLECTION</span></h1>
+      <p class="page-sub">{{ collection.total }} records · Page {{ collection.page }} of {{ collection.pages }}</p>
+    </div>
+
+    <div class="search-bar">
+      <input type="text" id="searchInput" placeholder="Search title, artist, genre..."
+        value="{{ search }}" onkeydown="if(event.key==='Enter') doSearch()">
+      <button class="btn btn-primary" onclick="doSearch()">Search</button>
+      {% if search %}<a href="/collection" class="btn btn-secondary">Clear</a>{% endif %}
+    </div>
+
+    {% if collection.releases %}
+    <table>
+      <thead>
+        <tr>
+          <th>Title / Artist</th>
+          <th>Genre</th>
+          <th>Format</th>
+          <th>Year</th>
+          <th>Lowest Ask</th>
+          <th>For Sale</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in collection.releases %}
+        <tr style="cursor:pointer" onclick="window.location='/release/{{ r.id }}'">
+          <td>
+            <div class="td-title">{{ r.title }}</div>
+            <div class="td-artist">{{ r.artist or '—' }}</div>
+          </td>
+          <td>
+            {% if r.genres %}
+              {% for g in (r.genres | tojson | replace('"','') | replace('[','') | replace(']','') | replace(' ','') ).split(',') %}
+                <span class="td-tag">{{ g }}</span>
+              {% endfor %}
+            {% else %}—{% endif %}
+          </td>
+          <td><div class="td-tag">{{ r.formats or '—' }}</div></td>
+          <td class="td-year">{{ r.year or '—' }}</td>
+          <td class="td-price {% if not r.lowest_price %}na{% endif %}">
+            {% if r.lowest_price %}
+              {{ r.currency }} {{ '%.2f'|format(r.lowest_price) }}
+            {% else %}—{% endif %}
+          </td>
+          <td class="td-year">{{ r.num_for_sale or '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="pagination">
+      {% if collection.page > 1 %}
+        <a href="/collection?page={{ collection.page - 1 }}&q={{ search }}">← Prev</a>
+      {% endif %}
+      <span class="current">{{ collection.page }}</span>
+      {% if collection.page < collection.pages %}
+        <a href="/collection?page={{ collection.page + 1 }}&q={{ search }}">Next →</a>
+      {% endif %}
+      <span class="info">{{ collection.total }} records</span>
+    </div>
+
+    {% else %}
+    <div class="empty">
+      <h3>NO RECORDS FOUND</h3>
+      <p>{% if search %}No matches for "{{ search }}"{% else %}Run a sync to populate your collection{% endif %}</p>
+    </div>
+    {% endif %}
+
+
+    <!-- ════════════════════════════════════════════ RELEASE ══ -->
+    {% elif page == 'release' %}
+
+    <div class="page-header">
+      <a href="/collection" style="color:var(--muted);font-family:'IBM Plex Mono',monospace;
+        font-size:11px;text-decoration:none;display:block;margin-bottom:12px;">← COLLECTION</a>
+      <h1>{{ release.title }}</h1>
+      <p class="page-sub">{{ release.artist }}</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:32px;">
+      <div class="sync-panel" style="margin:0">
+        <h2>Release Info</h2>
+        <table style="width:100%">
+          {% for label, val in [
+            ('Discogs ID', release.id),
+            ('Year', release.year or '—'),
+            ('Format', release.formats or '—'),
+            ('Label', release.label or '—'),
+            ('Cat No.', release.catalog_number or '—'),
+            ('Genre', release.genres or '—'),
+            ('Date Added', (release.date_added or '')[:10]),
+          ] %}
+          <tr>
+            <td style="color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:11px;
+              text-transform:uppercase;padding:7px 0;border-bottom:1px solid #1a1a1a;
+              width:40%">{{ label }}</td>
+            <td style="padding:7px 0;border-bottom:1px solid #1a1a1a;font-size:13px">{{ val }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+        <div style="margin-top:14px">
+          <a href="{{ release.discogs_url }}" target="_blank" rel="noopener"
+            style="color:var(--accent);font-family:'IBM Plex Mono',monospace;font-size:11px;
+            text-decoration:none">OPEN ON DISCOGS ↗</a>
+        </div>
+      </div>
+
+      <div class="sync-panel" style="margin:0">
+        <h2>Market Pricing (Reference)</h2>
+        {% if release.lowest_price %}
+        <div style="margin-bottom:14px">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);
+            text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px">Lowest Ask</div>
+          <div style="font-family:'Bebas Neue',sans-serif;font-size:48px;color:var(--green);
+            line-height:1">{{ release.currency }} {{ '%.2f'|format(release.lowest_price) }}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px">
+            {{ release.num_for_sale or 0 }} copies currently for sale ·
+            <a href="#" onclick="refreshPrice({{ release.id }});return false"
+              style="color:var(--accent);text-decoration:none">refresh</a>
+          </div>
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:#444;margin-top:6px">
+            Cached: {{ (release.price_fetched_at or '')[:16] or 'never' }}
+          </div>
+        </div>
+        {% else %}
+        <p style="color:var(--muted);font-size:13px;margin-bottom:12px">
+          No pricing cached yet.
+        </p>
+        <button class="btn btn-blue" onclick="refreshPrice({{ release.id }})">Fetch Price</button>
+        {% endif %}
+
+        <div style="margin-top:20px;border-top:1px solid var(--border);padding-top:16px">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);
+            text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px">Notes (for label)</div>
+          <textarea id="notesField" rows="4"
+            style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);
+            padding:10px;border-radius:4px;font-family:'IBM Plex Sans',sans-serif;font-size:13px;
+            resize:vertical;outline:none"
+            onfocus="this.style.borderColor='var(--accent)'"
+            onblur="this.style.borderColor='var(--border)'"
+            placeholder="Free text notes to appear on the label...">{{ release.user_notes or '' }}</textarea>
+          <button class="btn btn-secondary" style="margin-top:8px"
+            onclick="saveNotes({{ release.id }})">Save Notes</button>
+          <span id="notesSaved" style="display:none;color:var(--green);font-size:12px;
+            font-family:'IBM Plex Mono',monospace;margin-left:10px">✓ Saved</span>
+        </div>
+      </div>
+    </div>
+
+    {% endif %}
+
+  </main>
+</div>
+
+<script>
+// ── Sync/Pricing job polling ──────────────────────────────────────────────────
+let pollTimer = null;
+
+async function startJob(type, subtype, force = false) {
+  const wrap = document.getElementById('progressWrap');
+  const fill = document.getElementById('progressFill');
+  const msg  = document.getElementById('progressMsg');
+  if (!wrap) return;
+
+  wrap.classList.add('active');
+  fill.style.width = '2%';
+  msg.className = 'progress-msg';
+  msg.textContent = 'Starting...';
+
+  document.querySelectorAll('.btn').forEach(b => b.disabled = true);
+
+  const endpoint = type === 'pricing' ? '/api/pricing/start' : '/api/sync/start';
+  const body = type === 'pricing'
+    ? { force }
+    : { type: subtype };
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      msg.textContent = err.error || 'Failed to start job';
+      msg.className = 'progress-msg error';
+      document.querySelectorAll('.btn').forEach(b => b.disabled = false);
+      return;
+    }
+  } catch (e) {
+    msg.textContent = 'Network error — is the server running?';
+    msg.className = 'progress-msg error';
+    document.querySelectorAll('.btn').forEach(b => b.disabled = false);
+    return;
+  }
+
+  pollTimer = setInterval(pollStatus, 1200);
+}
+
+async function pollStatus() {
+  try {
+    const res  = await fetch('/api/sync/status');
+    const data = await res.json();
+    const fill = document.getElementById('progressFill');
+    const msg  = document.getElementById('progressMsg');
+
+    fill.style.width = Math.max(2, data.percent) + '%';
+    msg.textContent  = data.message || '...';
+
+    if (!data.running) {
+      clearInterval(pollTimer);
+      document.querySelectorAll('.btn').forEach(b => b.disabled = false);
+
+      if (data.error) {
+        msg.className = 'progress-msg error';
+      } else {
+        msg.className = 'progress-msg done';
+        setTimeout(() => location.reload(), 1500);
+      }
+    }
+  } catch (e) {
+    // Server might be briefly busy — don't stop polling
+  }
+}
+
+// ── Collection search ────────────────────────────────────────────────────────
+function doSearch() {
+  const q = document.getElementById('searchInput').value.trim();
+  window.location = '/collection?q=' + encodeURIComponent(q);
+}
+
+// ── Per-release pricing refresh ──────────────────────────────────────────────
+async function refreshPrice(releaseId) {
+  // Quick single-record pricing refresh via the bulk endpoint (force=false on one record)
+  // For Phase 1 we use the bulk endpoint; Phase 2 can have a per-record endpoint
+  alert('Pricing refresh started. Return to dashboard to monitor progress.');
+  await fetch('/api/pricing/start', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ force: true }),
+  });
+}
+
+// ── Notes save ───────────────────────────────────────────────────────────────
+async function saveNotes(releaseId) {
+  const notes = document.getElementById('notesField').value;
+  const res = await fetch(`/api/release/${releaseId}/notes`, {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ notes }),
+  });
+  if (res.ok) {
+    const saved = document.getElementById('notesSaved');
+    saved.style.display = 'inline';
+    setTimeout(() => saved.style.display = 'none', 2500);
+  }
+}
+</script>
+</body>
+</html>

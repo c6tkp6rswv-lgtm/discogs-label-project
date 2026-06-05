@@ -1,0 +1,232 @@
+"""
+database.py — SQLite connection management, schema init, and query helpers.
+
+All functions accept an optional `conn` parameter so callers can share a
+connection across multiple operations (useful for batch inserts).
+"""
+
+import sqlite3
+import os
+from pathlib import Path
+from config import Config
+
+
+# ── Connection ────────────────────────────────────────────────────────────────
+
+def get_connection() -> sqlite3.Connection:
+    """Open and return a database connection with row_factory set."""
+    db_path = Path(Config.DATABASE_PATH)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row       # Rows behave like dicts
+    conn.execute("PRAGMA journal_mode=WAL")   # Better concurrent read performance
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def init_db() -> None:
+    """Create all tables from schema.sql if they don't already exist."""
+    schema_path = Path(__file__).parent / "schema.sql"
+    with open(schema_path, "r") as f:
+        schema_sql = f.read()
+
+    conn = get_connection()
+    try:
+        conn.executescript(schema_sql)
+        conn.commit()
+        print(f"[DB] Initialised at {Config.DATABASE_PATH}")
+    finally:
+        conn.close()
+
+
+# ── Release queries ───────────────────────────────────────────────────────────
+
+def upsert_release(conn: sqlite3.Connection, release: dict) -> None:
+    """
+    Insert or update a release record.
+    Uses INSERT OR REPLACE so re-syncing is safe and idempotent.
+    """
+    conn.execute("""
+        INSERT INTO releases (
+            id, instance_id, title, artist, year,
+            genres, styles, formats, label, catalog_number,
+            thumb_url, discogs_url, folder_id, date_added, rating,
+            updated_at
+        ) VALUES (
+            :id, :instance_id, :title, :artist, :year,
+            :genres, :styles, :formats, :label, :catalog_number,
+            :thumb_url, :discogs_url, :folder_id, :date_added, :rating,
+            datetime('now')
+        )
+        ON CONFLICT(instance_id) DO UPDATE SET
+            title          = excluded.title,
+            artist         = excluded.artist,
+            year           = excluded.year,
+            genres         = excluded.genres,
+            styles         = excluded.styles,
+            formats        = excluded.formats,
+            label          = excluded.label,
+            catalog_number = excluded.catalog_number,
+            thumb_url      = excluded.thumb_url,
+            discogs_url    = excluded.discogs_url,
+            folder_id      = excluded.folder_id,
+            date_added     = excluded.date_added,
+            rating         = excluded.rating,
+            updated_at     = datetime('now')
+    """, release)
+
+
+def get_releases(conn: sqlite3.Connection,
+                 search: str = "",
+                 page: int = 1,
+                 per_page: int = 50) -> dict:
+    """Return a paginated, optionally filtered list of releases with pricing."""
+    offset = (page - 1) * per_page
+
+    if search:
+        like = f"%{search}%"
+        where = "WHERE r.title LIKE ? OR r.artist LIKE ? OR r.genres LIKE ?"
+        params = [like, like, like]
+    else:
+        where = ""
+        params = []
+
+    count_row = conn.execute(
+        f"SELECT COUNT(*) as total FROM releases r {where}", params
+    ).fetchone()
+    total = count_row["total"]
+
+    rows = conn.execute(f"""
+        SELECT
+            r.*,
+            p.lowest_price,
+            p.num_for_sale,
+            p.currency,
+            p.fetched_at AS price_fetched_at
+        FROM releases r
+        LEFT JOIN pricing_cache p ON p.release_id = r.id
+        {where}
+        ORDER BY r.date_added DESC
+        LIMIT ? OFFSET ?
+    """, params + [per_page, offset]).fetchall()
+
+    return {
+        "releases": [dict(r) for r in rows],
+        "total":    total,
+        "page":     page,
+        "per_page": per_page,
+        "pages":    max(1, -(-total // per_page)),  # ceiling division
+    }
+
+
+def get_release_by_id(conn: sqlite3.Connection, release_id: int) -> dict | None:
+    """Fetch a single release with its cached pricing."""
+    row = conn.execute("""
+        SELECT r.*, p.lowest_price, p.num_for_sale, p.currency, p.fetched_at
+        FROM releases r
+        LEFT JOIN pricing_cache p ON p.release_id = r.id
+        WHERE r.id = ?
+    """, (release_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def get_most_recent_date_added(conn: sqlite3.Connection) -> str | None:
+    """Return the most recent date_added in the collection (for incremental sync)."""
+    row = conn.execute(
+        "SELECT MAX(date_added) as latest FROM releases"
+    ).fetchone()
+    return row["latest"] if row else None
+
+
+def get_collection_stats(conn: sqlite3.Connection) -> dict:
+    """Summary stats for the dashboard."""
+    stats = conn.execute("""
+        SELECT
+            COUNT(*)                                  AS total_records,
+            COUNT(DISTINCT artist)                    AS total_artists,
+            COUNT(p.release_id)                       AS records_with_pricing,
+            MIN(r.year)                               AS earliest_year,
+            MAX(r.year)                               AS latest_year
+        FROM releases r
+        LEFT JOIN pricing_cache p ON p.release_id = r.id
+    """).fetchone()
+    return dict(stats) if stats else {}
+
+
+# ── Pricing cache queries ─────────────────────────────────────────────────────
+
+def upsert_pricing(conn: sqlite3.Connection, pricing: dict) -> None:
+    """Insert or update a pricing cache entry."""
+    conn.execute("""
+        INSERT INTO pricing_cache (release_id, lowest_price, num_for_sale, currency, fetched_at)
+        VALUES (:release_id, :lowest_price, :num_for_sale, :currency, datetime('now'))
+        ON CONFLICT(release_id) DO UPDATE SET
+            lowest_price  = excluded.lowest_price,
+            num_for_sale  = excluded.num_for_sale,
+            currency      = excluded.currency,
+            fetched_at    = datetime('now')
+    """, pricing)
+
+
+def get_stale_release_ids(conn: sqlite3.Connection, ttl_hours: int) -> list[int]:
+    """
+    Return IDs of releases whose pricing is missing or older than ttl_hours.
+    Used to decide which records need a pricing refresh.
+    """
+    rows = conn.execute("""
+        SELECT r.id
+        FROM releases r
+        LEFT JOIN pricing_cache p ON p.release_id = r.id
+        WHERE p.release_id IS NULL
+           OR p.fetched_at < datetime('now', ? || ' hours')
+        ORDER BY p.fetched_at ASC
+    """, (f"-{ttl_hours}",)).fetchall()
+    return [r["id"] for r in rows]
+
+
+# ── Sync log queries ──────────────────────────────────────────────────────────
+
+def start_sync_log(conn: sqlite3.Connection, sync_type: str) -> int:
+    """Create a new sync log entry and return its ID."""
+    cur = conn.execute(
+        "INSERT INTO sync_log (type, status) VALUES (?, 'running')",
+        (sync_type,)
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def update_sync_log(conn: sqlite3.Connection,
+                    log_id: int,
+                    synced: int,
+                    total: int,
+                    status: str = "running",
+                    error: str = None) -> None:
+    conn.execute("""
+        UPDATE sync_log
+        SET status         = ?,
+            synced_records = ?,
+            total_records  = ?,
+            error_message  = ?,
+            completed_at   = CASE WHEN ? IN ('complete', 'error') THEN datetime('now') ELSE NULL END
+        WHERE id = ?
+    """, (status, synced, total, error, status, log_id))
+    conn.commit()
+
+
+def get_last_sync(conn: sqlite3.Connection, sync_type: str = None) -> dict | None:
+    """Return the most recent completed sync entry."""
+    if sync_type:
+        row = conn.execute("""
+            SELECT * FROM sync_log
+            WHERE type = ? AND status = 'complete'
+            ORDER BY completed_at DESC LIMIT 1
+        """, (sync_type,)).fetchone()
+    else:
+        row = conn.execute("""
+            SELECT * FROM sync_log
+            WHERE status = 'complete'
+            ORDER BY completed_at DESC LIMIT 1
+        """).fetchone()
+    return dict(row) if row else None

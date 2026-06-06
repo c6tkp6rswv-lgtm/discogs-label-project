@@ -5,6 +5,7 @@ All functions accept an optional `conn` parameter so callers can share a
 connection across multiple operations (useful for batch inserts).
 """
 
+import json
 import sqlite3
 import os
 from pathlib import Path
@@ -231,3 +232,143 @@ def get_last_sync(conn: sqlite3.Connection, sync_type: str = None) -> dict | Non
             ORDER BY completed_at DESC LIMIT 1
         """).fetchone()
     return dict(row) if row else None
+
+
+# ── Label template queries (Phase 2) ─────────────────────────────────────────
+
+def get_templates(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        "SELECT * FROM label_templates ORDER BY is_default DESC, name ASC"
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_template_by_id(conn: sqlite3.Connection, template_id: int) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM label_templates WHERE id = ?", (template_id,)
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def get_default_template(conn: sqlite3.Connection) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM label_templates WHERE is_default = 1 LIMIT 1"
+    ).fetchone()
+    if not row:
+        row = conn.execute(
+            "SELECT * FROM label_templates ORDER BY id ASC LIMIT 1"
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def create_template(conn: sqlite3.Connection, name: str, config: dict,
+                    is_default: bool = False) -> int:
+    if is_default:
+        conn.execute("UPDATE label_templates SET is_default = 0")
+    cur = conn.execute(
+        "INSERT INTO label_templates (name, config, is_default) VALUES (?, ?, ?)",
+        (name, json.dumps(config), 1 if is_default else 0)
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def update_template(conn: sqlite3.Connection, template_id: int,
+                    name: str, config: dict) -> bool:
+    cur = conn.execute(
+        "UPDATE label_templates SET name = ?, config = ? WHERE id = ?",
+        (name, json.dumps(config), template_id)
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def set_default_template(conn: sqlite3.Connection, template_id: int) -> bool:
+    conn.execute("UPDATE label_templates SET is_default = 0")
+    cur = conn.execute(
+        "UPDATE label_templates SET is_default = 1 WHERE id = ?", (template_id,)
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def delete_template(conn: sqlite3.Connection, template_id: int) -> bool:
+    cur = conn.execute(
+        "DELETE FROM label_templates WHERE id = ?", (template_id,)
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def seed_default_template(conn: sqlite3.Connection) -> None:
+    """Create the default 50×50mm template if the table is empty."""
+    count = conn.execute("SELECT COUNT(*) AS c FROM label_templates").fetchone()["c"]
+    if count == 0:
+        default_config = {
+            "show_price": True, "show_qr": True, "show_genre": True,
+            "show_year": False, "show_notes": True, "show_label": False,
+            "label_width_mm": 50, "label_height_mm": 50,
+        }
+        conn.execute(
+            "INSERT INTO label_templates (name, config, is_default) VALUES (?, ?, 1)",
+            ("Default 50×50", json.dumps(default_config))
+        )
+        conn.commit()
+
+
+# ── Print queue queries (Phase 2) ─────────────────────────────────────────────
+
+def get_queue(conn: sqlite3.Connection, status: str = "pending") -> list[dict]:
+    rows = conn.execute("""
+        SELECT pq.*, r.title, r.artist, r.genres, r.discogs_url, r.thumb_url,
+               lt.name AS template_name, lt.config AS template_config
+        FROM print_queue pq
+        JOIN releases r ON r.id = pq.release_id
+        LEFT JOIN label_templates lt ON lt.id = pq.template_id
+        WHERE pq.status = ?
+        ORDER BY pq.created_at ASC
+    """, (status,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def add_to_queue(conn: sqlite3.Connection, release_id: int,
+                 user_price: float | None, template_id: int | None,
+                 user_notes: str | None) -> int:
+    cur = conn.execute(
+        "INSERT INTO print_queue (release_id, user_price, template_id, user_notes) VALUES (?, ?, ?, ?)",
+        (release_id, user_price, template_id, user_notes or "")
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def remove_from_queue(conn: sqlite3.Connection, item_id: int) -> bool:
+    cur = conn.execute("DELETE FROM print_queue WHERE id = ?", (item_id,))
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def clear_queue(conn: sqlite3.Connection, status: str = "pending") -> int:
+    cur = conn.execute("DELETE FROM print_queue WHERE status = ?", (status,))
+    conn.commit()
+    return cur.rowcount
+
+
+def mark_printed(conn: sqlite3.Connection, item_ids: list[int]) -> None:
+    for item_id in item_ids:
+        conn.execute(
+            "UPDATE print_queue SET status = 'printed', printed_at = datetime('now') WHERE id = ?",
+            (item_id,)
+        )
+    conn.commit()
+
+
+def get_queue_stats(conn: sqlite3.Connection) -> dict:
+    row = conn.execute("""
+        SELECT
+            COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending,
+            COUNT(CASE WHEN status = 'printed' THEN 1 END) AS printed,
+            COUNT(*) AS total
+        FROM print_queue
+    """).fetchone()
+    return dict(row) if row else {"pending": 0, "printed": 0, "total": 0}

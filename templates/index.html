@@ -31,6 +31,9 @@
     font-size: 13px; transition: color .15s, background .15s; }
   .nav-link:hover, .nav-link.active { color: var(--text); background: var(--surface2); }
   .nav-link.active { border-left: 2px solid var(--accent); }
+  .nav-section { padding: 12px 20px 4px;
+    font-family: 'IBM Plex Mono', monospace; font-size: 9px;
+    color: #333; text-transform: uppercase; letter-spacing: 0.12em; }
 
   /* ── Page header ── */
   .page-header { margin-bottom: 32px; }
@@ -73,6 +76,8 @@
   .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
   .btn-blue { background: var(--blue); color: #111; }
   .btn-danger { background: var(--red); color: #fff; }
+  .btn-green { background: var(--green); color: #111; }
+  .btn-sm { padding: 5px 12px; font-size: 11px; }
 
   /* Progress bar */
   .progress-wrap { display: none; }
@@ -128,11 +133,191 @@
   .empty h3 { font-family: 'Bebas Neue', sans-serif; font-size: 28px; color: #333;
     letter-spacing: 0.06em; margin-bottom: 8px; }
 
+  /* ── Form helpers ── */
+  .field { margin-bottom: 16px; }
+  .field label { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.1em; display: block; margin-bottom: 6px; }
+  .field input, .field select, .field textarea {
+    width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 9px 12px; border-radius: 4px; font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px; outline: none; }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
+  .field select option { background: var(--surface2); }
+  .field small { display: block; margin-top: 5px; font-size: 11px; color: var(--muted); }
+  .field-row { display: flex; gap: 12px; }
+  .field-row .field { flex: 1; }
+
+  /* ── Toggle group (checkbox flags) ── */
+  .toggle-group { display: flex; flex-wrap: wrap; gap: 8px; }
+  .toggle-item { display: flex; align-items: center; gap: 6px;
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 4px;
+    padding: 6px 10px; cursor: pointer; font-size: 12px; }
+  .toggle-item input[type=checkbox] { accent-color: var(--accent); }
+  .toggle-item.on { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Label preview ── */
+  .label-preview {
+    width: 240px; height: 240px;
+    background: #fff; border: 1px solid #bbb;
+    display: flex; flex-direction: column;
+    font-family: 'IBM Plex Sans', sans-serif;
+    overflow: hidden;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+    flex-shrink: 0;
+  }
+  .lp-zone-a {
+    flex: 0 0 26%; padding: 5px 8px 2px;
+    border-bottom: 1px solid #e0e0e0; overflow: hidden;
+  }
+  .lp-title {
+    font-family: 'Bebas Neue', sans-serif; font-size: 15px; color: #000;
+    line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .lp-artist {
+    font-size: 7px; color: #555; margin-top: 1px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .lp-zone-bc {
+    flex: 0 0 44%; display: flex; border-bottom: 1px solid #e0e0e0;
+  }
+  .lp-zone-b {
+    flex: 0 0 55%; padding: 5px 7px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    border-right: 1px solid #e0e0e0; overflow: hidden;
+  }
+  .lp-price {
+    font-family: 'Bebas Neue', sans-serif; font-size: 26px; color: #000; line-height: 1;
+    white-space: nowrap;
+  }
+  .lp-price.empty { font-size: 12px; color: #bbb; font-family: 'IBM Plex Mono', monospace; }
+  .lp-genre { font-size: 6px; color: #777; overflow: hidden; white-space: nowrap; }
+  .lp-zone-c {
+    flex: 1; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 4px 3px 2px;
+  }
+  .lp-qr { width: 82%; height: auto; image-rendering: pixelated; display: block; }
+  .lp-discogs {
+    font-size: 5.5px; color: #aaa; margin-top: 2px;
+    font-family: 'IBM Plex Mono', monospace; letter-spacing: 0.12em;
+  }
+  .lp-zone-d { flex: 1; padding: 4px 8px; overflow: hidden; }
+  .lp-notes {
+    font-family: 'IBM Plex Mono', monospace; font-size: 6.5px; color: #333;
+    line-height: 1.4; font-style: italic;
+  }
+  .label-preview-wrap { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .label-preview-meta { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--muted); }
+
+  /* ── Template card ── */
+  .template-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 18px 20px; display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 12px; margin-bottom: 10px;
+  }
+  .template-card.is-default { border-color: var(--accent); }
+  .template-card-info h3 {
+    font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600;
+    color: var(--text); margin-bottom: 6px;
+  }
+  .template-card-info h3 .default-badge {
+    display: inline-block; background: var(--accent); color: #111;
+    font-size: 9px; padding: 1px 6px; border-radius: 3px; margin-left: 8px;
+    letter-spacing: 0.06em;
+  }
+  .template-card-flags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .flag { font-family: 'IBM Plex Mono', monospace; font-size: 9px; padding: 2px 6px;
+    border-radius: 3px; background: var(--surface2); border: 1px solid var(--border); }
+  .flag.on { border-color: var(--green); color: var(--green); }
+  .flag.off { color: #444; }
+  .template-card-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+  /* ── Template editor panel ── */
+  .template-editor {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 22px 24px; margin-bottom: 24px; display: none;
+  }
+  .template-editor.open { display: block; }
+
+  /* ── Queue items ── */
+  .queue-item {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; display: flex; justify-content: space-between;
+    align-items: center; gap: 12px; margin-bottom: 8px;
+  }
+  .qi-info { flex: 1; min-width: 0; }
+  .qi-title { font-weight: 600; color: #ddd; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; font-size: 13px; }
+  .qi-artist { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .qi-meta { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--muted);
+    margin-top: 4px; }
+  .qi-price { font-family: 'Bebas Neue', sans-serif; font-size: 24px; color: var(--accent);
+    flex-shrink: 0; white-space: nowrap; }
+  .qi-price.none { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: #444; }
+
+  /* ── Collection multi-select bar ── */
+  .select-bar {
+    position: fixed; bottom: 0; left: 220px; right: 0;
+    background: var(--surface); border-top: 1px solid var(--accent);
+    padding: 14px 40px; display: none; align-items: center; gap: 16px;
+    z-index: 100; font-family: 'IBM Plex Mono', monospace; font-size: 12px;
+  }
+  .select-bar.visible { display: flex; }
+  .select-bar .sel-count { color: var(--accent); font-weight: 600; }
+  .select-bar select {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 10px; border-radius: 4px; font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px; outline: none;
+  }
+  .select-bar select:focus { border-color: var(--accent); }
+  input[type=checkbox] { accent-color: var(--accent); }
+
+  /* ── Toast notification ── */
+  .toast {
+    display: none; position: fixed; bottom: 60px; right: 32px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    padding: 12px 18px; font-family: 'IBM Plex Mono', monospace; font-size: 12px;
+    color: var(--green); z-index: 200; box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  }
+  .toast.error { color: var(--red); border-color: var(--red); }
+  .toast.visible { display: block; }
+
+  /* ── Label print modal ── */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.78);
+    display: none; align-items: center; justify-content: center; z-index: 300;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    width: 780px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px);
+    overflow-y: auto;
+  }
+  .modal-header {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 20px 24px 16px; border-bottom: 1px solid var(--border);
+  }
+  .modal-header h2 {
+    font-family: 'Bebas Neue', sans-serif; font-size: 26px; color: #fff;
+    letter-spacing: 0.04em; line-height: 1; margin-bottom: 4px;
+  }
+  .modal-subtitle { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); }
+  .modal-close {
+    background: none; border: none; color: var(--muted); font-size: 24px;
+    cursor: pointer; padding: 0 4px; line-height: 1; flex-shrink: 0;
+  }
+  .modal-close:hover { color: var(--text); }
+  .modal-body { padding: 22px 24px; }
+  .modal-footer {
+    padding: 16px 24px 20px; border-top: 1px solid var(--border);
+    display: flex; gap: 10px; align-items: center;
+  }
+
   @media (max-width: 768px) {
     .shell { flex-direction: column; }
     nav { width: 100%; height: auto; position: static; }
     main { padding: 20px 16px; }
     .stats-grid { grid-template-columns: 1fr 1fr; }
+    .select-bar { left: 0; }
   }
 </style>
 </head>
@@ -143,10 +328,20 @@
   <nav>
     <div class="nav-logo">
       <span>DISCOGS LABEL</span>
-      <small>// TOOL · PHASE 1</small>
+      <small>// TOOL · PHASE 2</small>
     </div>
+    <div class="nav-section">Collection</div>
     <a href="/" class="nav-link {% if not page or page == 'dashboard' %}active{% endif %}">Dashboard</a>
     <a href="/collection" class="nav-link {% if page == 'collection' %}active{% endif %}">Collection</a>
+    <div class="nav-section">Labels</div>
+    <a href="/templates" class="nav-link {% if page == 'templates' %}active{% endif %}">Templates</a>
+    <a href="/queue" class="nav-link {% if page == 'queue' %}active{% endif %}">
+      Print Queue
+      {% if queue_stats and queue_stats.pending %}
+        <span style="float:right;background:var(--accent);color:#111;border-radius:10px;
+          padding:0 6px;font-size:10px;line-height:18px">{{ queue_stats.pending }}</span>
+      {% endif %}
+    </a>
   </nav>
 
   <main>
@@ -253,24 +448,32 @@
     <table>
       <thead>
         <tr>
+          <th style="width:32px">
+            <input type="checkbox" id="selectAll" onclick="toggleSelectAll(this)">
+          </th>
           <th>Title / Artist</th>
           <th>Genre</th>
           <th>Format</th>
           <th>Year</th>
           <th>Lowest Ask</th>
           <th>For Sale</th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
       {% for r in collection.releases %}
-        <tr style="cursor:pointer" onclick="window.location='/release/{{ r.id }}'">
-          <td>
+        <tr>
+          <td onclick="event.stopPropagation()">
+            <input type="checkbox" class="row-check" value="{{ r.id }}"
+              onchange="updateSelectBar()">
+          </td>
+          <td style="cursor:pointer" onclick="window.location='/release/{{ r.id }}'">
             <div class="td-title">{{ r.title }}</div>
             <div class="td-artist">{{ r.artist or '—' }}</div>
           </td>
           <td>
             {% if r.genres %}
-              {% for g in (r.genres | tojson | replace('"','') | replace('[','') | replace(']','') | replace(' ','') ).split(',') %}
+              {% for g in (r.genres | fromjson) %}
                 <span class="td-tag">{{ g }}</span>
               {% endfor %}
             {% else %}—{% endif %}
@@ -283,6 +486,10 @@
             {% else %}—{% endif %}
           </td>
           <td class="td-year">{{ r.num_for_sale or '—' }}</td>
+          <td onclick="event.stopPropagation()" style="text-align:right">
+            <button class="btn btn-primary btn-sm"
+              onclick="openLabelModal({{ r.id }})">Print</button>
+          </td>
         </tr>
       {% endfor %}
       </tbody>
@@ -306,6 +513,16 @@
     </div>
     {% endif %}
 
+    <!-- Multi-select action bar -->
+    <div class="select-bar" id="selectBar">
+      <span class="sel-count" id="selCount">0</span> records selected
+      <select id="bulkTemplate">
+        {% for t in [] %}{# populated via JS after page load #}{% endfor %}
+      </select>
+      <button class="btn btn-primary btn-sm" onclick="bulkAddToQueue()">+ Add to Queue</button>
+      <button class="btn btn-secondary btn-sm" onclick="clearSelection()">Clear</button>
+    </div>
+
 
     <!-- ════════════════════════════════════════════ RELEASE ══ -->
     {% elif page == 'release' %}
@@ -317,17 +534,18 @@
       <p class="page-sub">{{ release.artist }}</p>
     </div>
 
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:32px;">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px;">
       <div class="sync-panel" style="margin:0">
         <h2>Release Info</h2>
         <table style="width:100%">
+          {% set genres_list = (release.genres | fromjson) if release.genres else [] %}
           {% for label, val in [
             ('Discogs ID', release.id),
             ('Year', release.year or '—'),
             ('Format', release.formats or '—'),
             ('Label', release.label or '—'),
             ('Cat No.', release.catalog_number or '—'),
-            ('Genre', release.genres or '—'),
+            ('Genre', (genres_list | join(', ')) if genres_list else '—'),
             ('Date Added', (release.date_added or '')[:10]),
           ] %}
           <tr>
@@ -371,14 +589,15 @@
 
         <div style="margin-top:20px;border-top:1px solid var(--border);padding-top:16px">
           <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);
-            text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px">Notes (for label)</div>
+            text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px">Notes (saved to record)</div>
           <textarea id="notesField" rows="4"
             style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);
             padding:10px;border-radius:4px;font-family:'IBM Plex Sans',sans-serif;font-size:13px;
             resize:vertical;outline:none"
             onfocus="this.style.borderColor='var(--accent)'"
             onblur="this.style.borderColor='var(--border)'"
-            placeholder="Free text notes to appear on the label...">{{ release.user_notes or '' }}</textarea>
+            placeholder="Free text notes to appear on the label..."
+            oninput="syncNotesToPreview()">{{ release.user_notes or '' }}</textarea>
           <button class="btn btn-secondary" style="margin-top:8px"
             onclick="saveNotes({{ release.id }})">Save Notes</button>
           <span id="notesSaved" style="display:none;color:var(--green);font-size:12px;
@@ -387,14 +606,354 @@
       </div>
     </div>
 
+    <!-- ── Label Editor (Phase 2) ── -->
+    <div class="sync-panel" style="margin-bottom:24px">
+      <h2>Label Editor</h2>
+      {% if templates %}
+      <div style="display:grid;grid-template-columns:1fr auto;gap:28px;align-items:start">
+        <div>
+          <div class="field">
+            <label>Template</label>
+            <select id="editorTemplate" onchange="onTemplateChange()">
+              {% for t in templates %}
+              <option value="{{ t.id }}"
+                data-config="{{ t.config | e }}"
+                {% if t.is_default %}selected{% endif %}>
+                {{ t.name }}{% if t.is_default %} (default){% endif %}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label>Label Price</label>
+            <input type="number" id="editorPrice" step="0.01" min="0"
+              value="{{ '%.2f'|format(release.lowest_price) if release.lowest_price else '' }}"
+              placeholder="Leave blank to omit price"
+              oninput="updatePreviewPrice()">
+            <small>Pre-filled from cached market price. Edit as needed. Blank = no price on label.</small>
+          </div>
+          <div class="field">
+            <label>Label Notes</label>
+            <textarea id="editorNotes" rows="3"
+              placeholder="Notes to appear on the label..."
+              oninput="updatePreviewNotes()">{{ release.user_notes or '' }}</textarea>
+            <small>Pre-filled from saved record notes above. Changes here only apply to this print job.</small>
+          </div>
+          <div class="btn-row" style="margin-bottom:0">
+            <button class="btn btn-primary" onclick="addToQueue({{ release.id }})">+ Add to Queue</button>
+            <a href="/queue" class="btn btn-secondary">View Queue →</a>
+          </div>
+          <div id="queueToast" style="display:none;margin-top:10px;color:var(--green);
+            font-family:'IBM Plex Mono',monospace;font-size:12px"></div>
+        </div>
+
+        <div class="label-preview-wrap">
+          <div class="label-preview-meta">50×50mm preview</div>
+          <div class="label-preview" id="labelPreview">
+            <div class="lp-zone-a">
+              <div class="lp-title" id="prevTitle">{{ release.title | upper }}</div>
+              <div class="lp-artist" id="prevArtist">{{ release.artist or '' }}</div>
+            </div>
+            <div class="lp-zone-bc">
+              <div class="lp-zone-b">
+                <div class="lp-price {% if not release.lowest_price %}empty{% endif %}" id="prevPrice">
+                  {% if release.lowest_price %}
+                    {{ release.currency }} {{ '%.2f'|format(release.lowest_price) }}
+                  {% else %}no price{% endif %}
+                </div>
+                <div class="lp-genre" id="prevGenre">
+                  {% if release.genres %}
+                    {{ (release.genres | fromjson)[:2] | join(' · ') }}
+                  {% endif %}
+                </div>
+              </div>
+              <div class="lp-zone-c">
+                <img class="lp-qr" id="prevQr"
+                  src="/api/qr/{{ release.id }}"
+                  alt="QR">
+                <div class="lp-discogs">DISCOGS</div>
+              </div>
+            </div>
+            <div class="lp-zone-d">
+              <div class="lp-notes" id="prevNotes">{{ release.user_notes or '' }}</div>
+            </div>
+          </div>
+          <div class="label-preview-meta">
+            <a href="/templates" style="color:var(--accent);text-decoration:none">Manage templates →</a>
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <p style="color:var(--muted);font-size:13px">
+        No templates found. <a href="/templates" style="color:var(--accent)">Create one →</a>
+      </p>
+      {% endif %}
+    </div>
+
+    <!-- Pass template configs to JS -->
+    <script>
+    const RELEASE_TEMPLATES = {{ templates | tojson }};
+    </script>
+
+
+    <!-- ════════════════════════════════════════════ TEMPLATES ══ -->
+    {% elif page == 'templates' %}
+
+    <div class="page-header">
+      <h1>LABEL <span>TEMPLATES</span></h1>
+      <p class="page-sub">Configure which fields appear on printed labels</p>
+    </div>
+
+    <!-- New / Edit template form -->
+    <div class="template-editor" id="templateEditor">
+      <h2 style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);
+        text-transform:uppercase;letter-spacing:.1em;margin-bottom:20px">
+        <span id="editorHeading">New Template</span>
+      </h2>
+      <input type="hidden" id="editingId" value="">
+      <div class="field-row">
+        <div class="field">
+          <label>Template Name</label>
+          <input type="text" id="tplName" placeholder="e.g. Standard 50×50">
+        </div>
+        <div class="field" style="max-width:120px">
+          <label>Width (mm)</label>
+          <input type="number" id="tplWidth" value="50" min="20" max="150">
+        </div>
+        <div class="field" style="max-width:120px">
+          <label>Height (mm)</label>
+          <input type="number" id="tplHeight" value="50" min="20" max="150">
+        </div>
+      </div>
+      <div class="field">
+        <label>Show Fields</label>
+        <div class="toggle-group" id="tplToggles">
+          <label class="toggle-item" id="tog-show_price">
+            <input type="checkbox" name="show_price" checked> Price
+          </label>
+          <label class="toggle-item" id="tog-show_qr">
+            <input type="checkbox" name="show_qr" checked> QR Code
+          </label>
+          <label class="toggle-item" id="tog-show_genre">
+            <input type="checkbox" name="show_genre" checked> Genre
+          </label>
+          <label class="toggle-item" id="tog-show_year">
+            <input type="checkbox" name="show_year"> Year
+          </label>
+          <label class="toggle-item" id="tog-show_notes">
+            <input type="checkbox" name="show_notes" checked> Notes
+          </label>
+          <label class="toggle-item" id="tog-show_label">
+            <input type="checkbox" name="show_label"> Record Label
+          </label>
+        </div>
+      </div>
+      <div class="btn-row" style="margin:0">
+        <button class="btn btn-primary" onclick="saveTemplate()">Save Template</button>
+        <button class="btn btn-secondary" onclick="closeEditor()">Cancel</button>
+        <span id="tplSaveMsg" style="display:none;font-family:'IBM Plex Mono',monospace;
+          font-size:12px;margin-left:8px"></span>
+      </div>
+    </div>
+
+    <!-- Template list -->
+    {% if templates %}
+    <div id="templateList">
+      {% for t in templates %}
+      {% set cfg = t.config | fromjson %}
+      <div class="template-card {% if t.is_default %}is-default{% endif %}" id="tcard-{{ t.id }}">
+        <div class="template-card-info">
+          <h3>
+            {{ t.name }}
+            {% if t.is_default %}<span class="default-badge">DEFAULT</span>{% endif %}
+          </h3>
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);margin-bottom:6px">
+            {{ cfg.label_width_mm or 50 }}×{{ cfg.label_height_mm or 50 }}mm
+          </div>
+          <div class="template-card-flags">
+            {% for key, label in [('show_price','Price'),('show_qr','QR'),('show_genre','Genre'),
+                                   ('show_year','Year'),('show_notes','Notes'),('show_label','Label')] %}
+            <span class="flag {% if cfg.get(key, False if key in ['show_year','show_label'] else True) %}on{% else %}off{% endif %}">
+              {{ label }}
+            </span>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="template-card-actions">
+          {% if not t.is_default %}
+          <button class="btn btn-secondary btn-sm"
+            onclick="setDefault({{ t.id }})">Set Default</button>
+          {% endif %}
+          <button class="btn btn-secondary btn-sm"
+            onclick="editTemplate({{ t.id }}, {{ t.config | tojson | e }})">Edit</button>
+          <button class="btn btn-danger btn-sm"
+            onclick="deleteTemplate({{ t.id }}, '{{ t.name | e }}')">Delete</button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">
+      <h3>NO TEMPLATES YET</h3>
+      <p>Create your first template to start building labels.</p>
+    </div>
+    {% endif %}
+
+    <div style="margin-top:20px">
+      <button class="btn btn-primary" onclick="openEditor()">+ New Template</button>
+    </div>
+
+    <!-- Update toggle styling on change -->
+    <script>
+    document.querySelectorAll('.toggle-item input').forEach(cb => {
+      cb.addEventListener('change', () => {
+        cb.closest('.toggle-item').classList.toggle('on', cb.checked);
+      });
+      cb.closest('.toggle-item').classList.toggle('on', cb.checked);
+    });
+    </script>
+
+
+    <!-- ════════════════════════════════════════════ QUEUE ══ -->
+    {% elif page == 'queue' %}
+
+    <div class="page-header">
+      <h1>PRINT <span>QUEUE</span></h1>
+      <p class="page-sub">
+        {{ queue_stats.pending }} pending ·
+        {{ queue_stats.printed }} printed
+      </p>
+    </div>
+
+    {% if queue_items %}
+    <div class="sync-panel" style="margin-bottom:20px">
+      <h2>Ready to Print</h2>
+      <div class="btn-row">
+        <a href="/api/queue/export" class="btn btn-green">↓ Export PDF</a>
+        <button class="btn btn-danger" onclick="clearQueue()" style="margin-left:auto">
+          Clear All Pending
+        </button>
+      </div>
+      <p style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);margin-top:8px">
+        Exporting marks all pending items as printed. Open the PDF in any viewer and print at 100% scale (no scaling/fit to page).
+      </p>
+    </div>
+
+    <div id="queueList">
+      {% for item in queue_items %}
+      <div class="queue-item" id="qi-{{ item.id }}">
+        <div class="qi-info">
+          <div class="qi-title">{{ item.title }}</div>
+          <div class="qi-artist">{{ item.artist or '—' }}</div>
+          <div class="qi-meta">
+            Template: {{ item.template_name or 'none' }}
+            {% if item.user_notes %} · Notes: {{ item.user_notes[:60] }}{% if item.user_notes|length > 60 %}…{% endif %}{% endif %}
+          </div>
+        </div>
+        <div class="qi-price {% if not item.user_price %}none{% endif %}">
+          {% if item.user_price %}
+            ${{ '%d'|format(item.user_price) }}
+          {% else %}no price{% endif %}
+        </div>
+        <button class="btn btn-danger btn-sm" onclick="removeFromQueue({{ item.id }})">Remove</button>
+      </div>
+      {% endfor %}
+    </div>
+
+    {% else %}
+    <div class="empty">
+      <h3>QUEUE IS EMPTY</h3>
+      <p>Open a record in your <a href="/collection" style="color:var(--accent)">collection</a> and add it to the queue.</p>
+    </div>
+    {% endif %}
+
     {% endif %}
 
   </main>
 </div>
 
+<!-- Label Print Modal -->
+<div class="modal-overlay" id="labelModal" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <h2>PRINT <span style="color:var(--accent)">LABEL</span></h2>
+        <div class="modal-subtitle" id="modalReleaseTitle">Loading...</div>
+      </div>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:grid;grid-template-columns:1fr auto;gap:24px;align-items:start">
+        <div>
+          <div class="field">
+            <label>Template</label>
+            <select id="modalTemplate" onchange="onModalTemplateChange()">
+              <option value="">Loading...</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Label Price</label>
+            <input type="number" id="modalPriceInput" step="0.01" min="0"
+              placeholder="Leave blank to omit price"
+              oninput="updateModalPreviewPrice()">
+            <small>Pre-filled from cached market price — edit as needed. Blank = no price on label.</small>
+          </div>
+          <div class="field">
+            <label>Label Notes</label>
+            <textarea id="modalNotesInput" rows="3"
+              placeholder="Notes to print on label..."
+              oninput="updateModalPreviewNotes()"></textarea>
+          </div>
+        </div>
+        <div class="label-preview-wrap">
+          <div class="label-preview-meta">50×50mm preview</div>
+          <div class="label-preview">
+            <div class="lp-zone-a">
+              <div class="lp-title" id="mPrevTitle"></div>
+              <div class="lp-artist" id="mPrevArtist"></div>
+            </div>
+            <div class="lp-zone-bc">
+              <div class="lp-zone-b">
+                <div class="lp-price empty" id="mPrevPrice">no price</div>
+                <div class="lp-genre" id="mPrevGenre"></div>
+              </div>
+              <div class="lp-zone-c">
+                <img class="lp-qr" id="mPrevQr" src="" alt="QR">
+                <div class="lp-discogs">DISCOGS</div>
+              </div>
+            </div>
+            <div class="lp-zone-d">
+              <div class="lp-notes" id="mPrevNotes"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" id="printNowBtn" onclick="printNow()">↓ Download PDF</button>
+      <button class="btn btn-secondary" onclick="addToQueueFromModal()">+ Add to Queue</button>
+      <button class="btn btn-secondary" onclick="closeModal()" style="margin-left:auto">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast notification -->
+<div class="toast" id="toast"></div>
+
 <script>
+// ── Toast ────────────────────────────────────────────────────────────────────
+function showToast(msg, isError = false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast visible' + (isError ? ' error' : '');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('visible'), 3000);
+}
+
 // ── Sync/Pricing job polling ──────────────────────────────────────────────────
-let pollTimer = null;
+let pollTimer      = null;
+let modalReleaseId = null;
+let modalTemplates = [];
 
 async function startJob(type, subtype, force = false) {
   const wrap = document.getElementById('progressWrap');
@@ -410,9 +969,7 @@ async function startJob(type, subtype, force = false) {
   document.querySelectorAll('.btn').forEach(b => b.disabled = true);
 
   const endpoint = type === 'pricing' ? '/api/pricing/start' : '/api/sync/start';
-  const body = type === 'pricing'
-    ? { force }
-    : { type: subtype };
+  const body = type === 'pricing' ? { force } : { type: subtype };
 
   try {
     const res = await fetch(endpoint, {
@@ -471,8 +1028,6 @@ function doSearch() {
 
 // ── Per-release pricing refresh ──────────────────────────────────────────────
 async function refreshPrice(releaseId) {
-  // Quick single-record pricing refresh via the bulk endpoint (force=false on one record)
-  // For Phase 1 we use the bulk endpoint; Phase 2 can have a per-record endpoint
   alert('Pricing refresh started. Return to dashboard to monitor progress.');
   await fetch('/api/pricing/start', {
     method: 'POST',
@@ -494,6 +1049,397 @@ async function saveNotes(releaseId) {
     saved.style.display = 'inline';
     setTimeout(() => saved.style.display = 'none', 2500);
   }
+}
+
+// ── Label editor: live preview ───────────────────────────────────────────────
+function updatePreviewPrice() {
+  const val = document.getElementById('editorPrice')?.value;
+  const el  = document.getElementById('prevPrice');
+  if (!el) return;
+  if (val) {
+    el.textContent = '$' + Math.round(parseFloat(val));
+    el.className = 'lp-price';
+  } else {
+    el.textContent = 'no price';
+    el.className = 'lp-price empty';
+  }
+}
+
+function updatePreviewNotes() {
+  const val = document.getElementById('editorNotes')?.value || '';
+  const el  = document.getElementById('prevNotes');
+  if (el) el.textContent = val;
+}
+
+function syncNotesToPreview() {
+  const notes = document.getElementById('notesField')?.value || '';
+  const editorNotes = document.getElementById('editorNotes');
+  if (editorNotes && !editorNotes._userEdited) {
+    editorNotes.value = notes;
+    updatePreviewNotes();
+  }
+}
+
+function onTemplateChange() {
+  const sel = document.getElementById('editorTemplate');
+  if (!sel) return;
+  const opt = sel.options[sel.selectedIndex];
+  try {
+    const cfg = JSON.parse(opt.dataset.config || '{}');
+    // Show/hide preview zones based on config
+    const priceEl  = document.getElementById('prevPrice');
+    const genreEl  = document.getElementById('prevGenre');
+    const qrEl     = document.getElementById('prevQr');
+    const notesEl  = document.getElementById('prevNotes');
+    const zoneB    = priceEl?.closest('.lp-zone-b');
+    const zoneC    = qrEl?.closest('.lp-zone-c');
+    const zoneD    = notesEl?.closest('.lp-zone-d');
+    if (zoneB) zoneB.style.display = cfg.show_price !== false ? '' : 'none';
+    if (genreEl) genreEl.style.display = cfg.show_genre !== false ? '' : 'none';
+    if (zoneC) zoneC.style.display = cfg.show_qr !== false ? '' : 'none';
+    if (zoneD) zoneD.style.display = cfg.show_notes !== false ? '' : 'none';
+  } catch (e) {}
+}
+
+// ── Label editor: add to queue ───────────────────────────────────────────────
+async function addToQueue(releaseId) {
+  const templateSel = document.getElementById('editorTemplate');
+  const price       = document.getElementById('editorPrice')?.value;
+  const notes       = document.getElementById('editorNotes')?.value || '';
+
+  const body = {
+    release_id:  releaseId,
+    template_id: templateSel ? parseInt(templateSel.value) : null,
+    user_price:  price ? parseFloat(price) : null,
+    user_notes:  notes,
+  };
+
+  const res = await fetch('/api/queue', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+
+  const toast = document.getElementById('queueToast');
+  if (res.ok) {
+    if (toast) {
+      toast.style.display = 'block';
+      toast.textContent = '✓ Added to queue — ';
+      const link = document.createElement('a');
+      link.href = '/queue';
+      link.textContent = 'View queue →';
+      link.style.color = 'var(--accent)';
+      toast.appendChild(link);
+      setTimeout(() => toast.style.display = 'none', 5000);
+    }
+  } else {
+    if (toast) {
+      toast.style.display = 'block';
+      toast.style.color = 'var(--red)';
+      toast.textContent = 'Failed to add to queue.';
+      setTimeout(() => toast.style.display = 'none', 3000);
+    }
+  }
+}
+
+// ── Collection multi-select ──────────────────────────────────────────────────
+function updateSelectBar() {
+  const checked = document.querySelectorAll('.row-check:checked');
+  const bar     = document.getElementById('selectBar');
+  const count   = document.getElementById('selCount');
+  if (!bar) return;
+  count.textContent = checked.length;
+  bar.classList.toggle('visible', checked.length > 0);
+}
+
+function toggleSelectAll(cb) {
+  document.querySelectorAll('.row-check').forEach(c => { c.checked = cb.checked; });
+  updateSelectBar();
+}
+
+function clearSelection() {
+  document.querySelectorAll('.row-check').forEach(c => c.checked = false);
+  const sa = document.getElementById('selectAll');
+  if (sa) sa.checked = false;
+  updateSelectBar();
+}
+
+async function bulkAddToQueue() {
+  const checked = [...document.querySelectorAll('.row-check:checked')];
+  if (!checked.length) return;
+  const release_ids = checked.map(c => parseInt(c.value));
+  const templateSel = document.getElementById('bulkTemplate');
+  const template_id = templateSel && templateSel.value ? parseInt(templateSel.value) : null;
+
+  const res = await fetch('/api/queue/bulk', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ release_ids, template_id }),
+  });
+  if (res.ok) {
+    const data = await res.json();
+    showToast(`✓ ${data.added} records added to queue`);
+    clearSelection();
+  } else {
+    showToast('Failed to add to queue', true);
+  }
+}
+
+// Populate all template dropdowns (bulk select bar + print modal)
+(async function loadTemplateDropdowns() {
+  const bulkSel  = document.getElementById('bulkTemplate');
+  const modalSel = document.getElementById('modalTemplate');
+  if (!bulkSel && !modalSel) return;
+  try {
+    const res = await fetch('/api/templates');
+    if (!res.ok) return;
+    modalTemplates = await res.json();
+    const optHTML = modalTemplates.map(t =>
+      `<option value="${t.id}"${t.is_default ? ' selected' : ''}>${t.name}</option>`
+    ).join('');
+    if (bulkSel)  bulkSel.innerHTML  = optHTML;
+    if (modalSel) modalSel.innerHTML = optHTML;
+  } catch (e) {}
+})();
+
+// ── Template CRUD ─────────────────────────────────────────────────────────────
+function openEditor() {
+  document.getElementById('editingId').value = '';
+  document.getElementById('tplName').value = '';
+  document.getElementById('tplWidth').value = '50';
+  document.getElementById('tplHeight').value = '50';
+  document.querySelectorAll('#tplToggles input').forEach(cb => {
+    const defaults = { show_price: true, show_qr: true, show_genre: true,
+                       show_year: false, show_notes: true, show_label: false };
+    cb.checked = defaults[cb.name] !== undefined ? defaults[cb.name] : false;
+    cb.closest('.toggle-item').classList.toggle('on', cb.checked);
+  });
+  document.getElementById('editorHeading').textContent = 'New Template';
+  document.getElementById('tplSaveMsg').style.display = 'none';
+  document.getElementById('templateEditor').classList.add('open');
+  document.getElementById('tplName').focus();
+}
+
+function closeEditor() {
+  document.getElementById('templateEditor').classList.remove('open');
+}
+
+function editTemplate(id, configJson) {
+  let cfg = {};
+  try { cfg = JSON.parse(configJson); } catch (e) {}
+  document.getElementById('editingId').value = id;
+  document.getElementById('tplName').value = document.querySelector(`#tcard-${id} h3`)
+    ?.firstChild?.textContent?.trim() || '';
+  document.getElementById('tplWidth').value = cfg.label_width_mm || 50;
+  document.getElementById('tplHeight').value = cfg.label_height_mm || 50;
+  document.querySelectorAll('#tplToggles input').forEach(cb => {
+    const defaults = { show_price: true, show_qr: true, show_genre: true,
+                       show_year: false, show_notes: true, show_label: false };
+    const val = cfg[cb.name] !== undefined ? cfg[cb.name] : (defaults[cb.name] ?? false);
+    cb.checked = val;
+    cb.closest('.toggle-item').classList.toggle('on', val);
+  });
+  document.getElementById('editorHeading').textContent = 'Edit Template';
+  document.getElementById('tplSaveMsg').style.display = 'none';
+  document.getElementById('templateEditor').classList.add('open');
+  document.getElementById('tplName').focus();
+}
+
+async function saveTemplate() {
+  const id     = document.getElementById('editingId').value;
+  const name   = document.getElementById('tplName').value.trim();
+  if (!name) { alert('Template name is required.'); return; }
+
+  const config = { label_width_mm: parseFloat(document.getElementById('tplWidth').value) || 50,
+                   label_height_mm: parseFloat(document.getElementById('tplHeight').value) || 50 };
+  document.querySelectorAll('#tplToggles input').forEach(cb => { config[cb.name] = cb.checked; });
+
+  const method = id ? 'PUT' : 'POST';
+  const url    = id ? `/api/templates/${id}` : '/api/templates';
+  const res = await fetch(url, {
+    method, headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ name, config }),
+  });
+
+  const msg = document.getElementById('tplSaveMsg');
+  if (res.ok) {
+    msg.style.display = 'inline';
+    msg.style.color = 'var(--green)';
+    msg.textContent = '✓ Saved';
+    setTimeout(() => location.reload(), 800);
+  } else {
+    msg.style.display = 'inline';
+    msg.style.color = 'var(--red)';
+    msg.textContent = 'Error saving template.';
+  }
+}
+
+async function setDefault(id) {
+  const res = await fetch(`/api/templates/${id}/default`, { method: 'PUT' });
+  if (res.ok) location.reload();
+  else showToast('Failed to set default', true);
+}
+
+async function deleteTemplate(id, name) {
+  if (!confirm(`Delete template "${name}"?`)) return;
+  const res = await fetch(`/api/templates/${id}`, { method: 'DELETE' });
+  if (res.ok) {
+    document.getElementById(`tcard-${id}`)?.remove();
+    showToast(`Deleted "${name}"`);
+  } else {
+    showToast('Failed to delete', true);
+  }
+}
+
+// ── Queue management ─────────────────────────────────────────────────────────
+async function removeFromQueue(id) {
+  const res = await fetch(`/api/queue/${id}`, { method: 'DELETE' });
+  if (res.ok) {
+    document.getElementById(`qi-${id}`)?.remove();
+    showToast('Removed from queue');
+  } else {
+    showToast('Failed to remove', true);
+  }
+}
+
+async function clearQueue() {
+  if (!confirm('Clear all pending queue items?')) return;
+  const res = await fetch('/api/queue', { method: 'DELETE' });
+  if (res.ok) location.reload();
+  else showToast('Failed to clear queue', true);
+}
+
+// ── Editor notes sync ────────────────────────────────────────────────────────
+const editorNotes = document.getElementById('editorNotes');
+if (editorNotes) {
+  editorNotes.addEventListener('input', () => { editorNotes._userEdited = true; });
+}
+
+// ── Label Print Modal ─────────────────────────────────────────────────────────
+async function openLabelModal(releaseId) {
+  modalReleaseId = releaseId;
+  document.getElementById('labelModal').classList.add('open');
+
+  // Reset to blank loading state
+  document.getElementById('modalReleaseTitle').textContent = 'Loading...';
+  ['mPrevTitle','mPrevArtist','mPrevGenre','mPrevNotes'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.textContent = '';
+  });
+  const qrEl = document.getElementById('mPrevQr');
+  if (qrEl) qrEl.src = '';
+  const priceEl = document.getElementById('mPrevPrice');
+  if (priceEl) { priceEl.textContent = 'no price'; priceEl.className = 'lp-price empty'; }
+
+  try {
+    const res = await fetch(`/api/release/${releaseId}`);
+    if (!res.ok) throw new Error('Not found');
+    const data = await res.json();
+
+    document.getElementById('modalReleaseTitle').textContent =
+      data.title + (data.artist ? ' — ' + data.artist : '');
+    document.getElementById('mPrevTitle').textContent  = (data.title || '').toUpperCase();
+    document.getElementById('mPrevArtist').textContent = data.artist || '';
+    if (qrEl) qrEl.src = `/api/qr/${releaseId}`;
+
+    try {
+      const genres = JSON.parse(data.genres || '[]');
+      document.getElementById('mPrevGenre').textContent = genres.slice(0, 2).join(' · ');
+    } catch(e) {}
+
+    document.getElementById('modalPriceInput').value =
+      data.lowest_price ? data.lowest_price.toFixed(2) : '';
+    document.getElementById('modalNotesInput').value = data.user_notes || '';
+
+    updateModalPreviewPrice();
+    updateModalPreviewNotes();
+  } catch(e) {
+    document.getElementById('modalReleaseTitle').textContent = 'Failed to load — try the release detail page';
+  }
+}
+
+function closeModal() {
+  document.getElementById('labelModal').classList.remove('open');
+  modalReleaseId = null;
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('labelModal')?.classList.contains('open'))
+    closeModal();
+});
+
+function updateModalPreviewPrice() {
+  const val = document.getElementById('modalPriceInput')?.value;
+  const el  = document.getElementById('mPrevPrice');
+  if (!el) return;
+  if (val) { el.textContent = '$' + Math.round(parseFloat(val)); el.className = 'lp-price'; }
+  else     { el.textContent = 'no price'; el.className = 'lp-price empty'; }
+}
+
+function updateModalPreviewNotes() {
+  const el = document.getElementById('mPrevNotes');
+  if (el) el.textContent = document.getElementById('modalNotesInput')?.value || '';
+}
+
+function onModalTemplateChange() {
+  const sel = document.getElementById('modalTemplate');
+  if (!sel) return;
+  const tpl = modalTemplates.find(t => t.id === parseInt(sel.value));
+  if (!tpl) return;
+  try {
+    const cfg    = JSON.parse(tpl.config);
+    const zoneB  = document.getElementById('mPrevPrice')?.closest('.lp-zone-b');
+    const zoneC  = document.getElementById('mPrevQr')?.closest('.lp-zone-c');
+    const zoneD  = document.getElementById('mPrevNotes')?.closest('.lp-zone-d');
+    const genreEl = document.getElementById('mPrevGenre');
+    if (zoneB)   zoneB.style.display   = cfg.show_price !== false ? '' : 'none';
+    if (genreEl) genreEl.style.display = cfg.show_genre !== false ? '' : 'none';
+    if (zoneC)   zoneC.style.display   = cfg.show_qr    !== false ? '' : 'none';
+    if (zoneD)   zoneD.style.display   = cfg.show_notes !== false ? '' : 'none';
+  } catch(e) {}
+}
+
+async function printNow() {
+  if (!modalReleaseId) return;
+  const price       = document.getElementById('modalPriceInput').value;
+  const notes       = document.getElementById('modalNotesInput').value || '';
+  const templateSel = document.getElementById('modalTemplate');
+  const template_id = templateSel?.value || '';
+  const btn         = document.getElementById('printNowBtn');
+
+  if (btn) { btn.disabled = true; btn.textContent = 'Generating...'; }
+
+  const url = `/api/label/export?release_id=${modalReleaseId}` +
+              `&user_price=${encodeURIComponent(price)}` +
+              `&user_notes=${encodeURIComponent(notes)}` +
+              `&template_id=${encodeURIComponent(template_id)}`;
+  window.location = url;
+
+  // Re-enable after browser picks up the download
+  setTimeout(() => {
+    if (btn) { btn.disabled = false; btn.textContent = '↓ Download PDF'; }
+  }, 2500);
+}
+
+async function addToQueueFromModal() {
+  if (!modalReleaseId) return;
+  const price       = document.getElementById('modalPriceInput').value;
+  const notes       = document.getElementById('modalNotesInput').value || '';
+  const templateSel = document.getElementById('modalTemplate');
+  const template_id = templateSel?.value ? parseInt(templateSel.value) : null;
+
+  const res = await fetch('/api/queue', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      release_id:  modalReleaseId,
+      template_id: template_id,
+      user_price:  price ? parseFloat(price) : null,
+      user_notes:  notes,
+    }),
+  });
+
+  if (res.ok) { showToast('✓ Added to queue'); closeModal(); }
+  else        { showToast('Failed to add to queue', true); }
 }
 </script>
 </body>

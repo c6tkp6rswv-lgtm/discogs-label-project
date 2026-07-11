@@ -3,9 +3,9 @@ labels.py — QR code generation and label PDF rendering.
 
 Each PDF page is one label at the exact physical NIIMBOT paper size.
 Layout zones (top→bottom):
-  A  26% — Title (bold) + Artist
-  BC 44% — Zone B: Price (dominant) + Genre  |  Zone C: QR code + "DISCOGS"
-  D  30% — Notes (free text)
+  A  30% — Title (bold) + Artist (+ year, if enabled)
+  BC 57% — Zone B: Price (dominant) + record label + Genre  |  Zone C: QR code + "DISCOGS"
+  D  13% — Notes (free text)
 
 Zone B|C split: B 55% width, C 45% width.
 """
@@ -156,6 +156,8 @@ def _render_page(c, item: dict, w: float, h: float):
     # ── Zone A: Title + Artist ────────────────────────────────────────────────
     title  = (item.get("title") or "").upper()
     artist = item.get("artist") or ""
+    if cfg.get("show_year") and item.get("year"):
+        artist = f"{artist} · {item['year']}" if artist else str(item["year"])
 
     c.setFillColorRGB(0, 0, 0)
     title_font = 12
@@ -183,6 +185,15 @@ def _render_page(c, item: dict, w: float, h: float):
                          zone_bc_y + zone_bc_h * 0.52,
                          zone_b_w - _PAD, "Helvetica-Bold", 17)
 
+    if cfg.get("show_label"):
+        label_str = " · ".join(
+            p for p in (item.get("label"), item.get("catalog_number")) if p
+        )
+        if label_str:
+            c.setFillColorRGB(0.25, 0.25, 0.25)
+            _fitted_text(c, label_str, _PAD, zone_bc_y + _PAD + 13,
+                         zone_b_w - 2 * _PAD, "Helvetica", 6)
+
     if cfg.get("show_genre", True):
         genres_raw = item.get("genres") or "[]"
         try:
@@ -192,8 +203,8 @@ def _render_page(c, item: dict, w: float, h: float):
         genre_str = " · ".join(genres[:2])
         if genre_str:
             c.setFillColorRGB(0.25, 0.25, 0.25)
-            c.setFont("Helvetica", 6)
-            c.drawString(_PAD, zone_bc_y + _PAD + 4, genre_str)
+            _fitted_text(c, genre_str, _PAD, zone_bc_y + _PAD + 4,
+                         zone_b_w - 2 * _PAD, "Helvetica", 6)
 
     # ── Zone C: QR + "DISCOGS" ────────────────────────────────────────────────
     if cfg.get("show_qr", True):

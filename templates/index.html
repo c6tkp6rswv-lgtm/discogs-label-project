@@ -165,8 +165,9 @@
     box-shadow: 0 6px 24px rgba(0,0,0,0.6);
     flex-shrink: 0;
   }
+  /* Zone proportions must match the printed PDF (labels.py): A 30% / BC 57% / D 13% */
   .lp-zone-a {
-    flex: 0 0 26%; padding: 5px 8px 2px;
+    flex: 0 0 30%; padding: 5px 8px 2px;
     border-bottom: 1px solid #e0e0e0; overflow: hidden;
   }
   .lp-title {
@@ -178,7 +179,7 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .lp-zone-bc {
-    flex: 0 0 44%; display: flex; border-bottom: 1px solid #e0e0e0;
+    flex: 0 0 57%; display: flex; border-bottom: 1px solid #e0e0e0;
   }
   .lp-zone-b {
     flex: 0 0 55%; padding: 5px 7px;
@@ -191,6 +192,7 @@
   }
   .lp-price.empty { font-size: 12px; color: #bbb; font-family: 'IBM Plex Mono', monospace; }
   .lp-genre { font-size: 6px; color: #777; overflow: hidden; white-space: nowrap; }
+  .lp-rec-label { font-size: 6px; color: #777; overflow: hidden; white-space: nowrap; }
   .lp-zone-c {
     flex: 1; display: flex; flex-direction: column; align-items: center;
     justify-content: center; padding: 4px 3px 2px;
@@ -516,9 +518,7 @@
     <!-- Multi-select action bar -->
     <div class="select-bar" id="selectBar">
       <span class="sel-count" id="selCount">0</span> records selected
-      <select id="bulkTemplate">
-        {% for t in [] %}{# populated via JS after page load #}{% endfor %}
-      </select>
+      <select id="bulkTemplate">{# populated via JS after page load #}</select>
       <button class="btn btn-primary btn-sm" onclick="bulkAddToQueue()">+ Add to Queue</button>
       <button class="btn btn-secondary btn-sm" onclick="clearSelection()">Clear</button>
     </div>
@@ -652,19 +652,26 @@
           <div class="label-preview" id="labelPreview">
             <div class="lp-zone-a">
               <div class="lp-title" id="prevTitle">{{ release.title | upper }}</div>
-              <div class="lp-artist" id="prevArtist">{{ release.artist or '' }}</div>
+              <div class="lp-artist" id="prevArtist">{{ release.artist or '' }}{% if release.year %}<span id="prevYear" style="display:none"> · {{ release.year }}</span>{% endif %}</div>
             </div>
             <div class="lp-zone-bc">
               <div class="lp-zone-b">
                 <div class="lp-price {% if not release.lowest_price %}empty{% endif %}" id="prevPrice">
                   {% if release.lowest_price %}
-                    {{ release.currency }} {{ '%.2f'|format(release.lowest_price) }}
+                    ${{ '%.0f'|format(release.lowest_price) }}
                   {% else %}no price{% endif %}
                 </div>
-                <div class="lp-genre" id="prevGenre">
-                  {% if release.genres %}
-                    {{ (release.genres | fromjson)[:2] | join(' · ') }}
+                <div>
+                  {% if release.label %}
+                  <div class="lp-rec-label" id="prevLabel" style="display:none">
+                    {{ release.label }}{% if release.catalog_number %} · {{ release.catalog_number }}{% endif %}
+                  </div>
                   {% endif %}
+                  <div class="lp-genre" id="prevGenre">
+                    {% if release.genres %}
+                      {{ (release.genres | fromjson)[:2] | join(' · ') }}
+                    {% endif %}
+                  </div>
                 </div>
               </div>
               <div class="lp-zone-c">
@@ -689,12 +696,6 @@
       </p>
       {% endif %}
     </div>
-
-    <!-- Pass template configs to JS -->
-    <script>
-    const RELEASE_TEMPLATES = {{ templates | tojson }};
-    </script>
-
 
     <!-- ════════════════════════════════════════════ TEMPLATES ══ -->
     {% elif page == 'templates' %}
@@ -784,10 +785,11 @@
           <button class="btn btn-secondary btn-sm"
             onclick="setDefault({{ t.id }})">Set Default</button>
           {% endif %}
+          {# Single-quoted attributes: tojson escapes ' as ' but leaves " alone #}
           <button class="btn btn-secondary btn-sm"
-            onclick="editTemplate({{ t.id }}, {{ t.config | tojson | e }})">Edit</button>
+            onclick='editTemplate({{ t.id }}, {{ t.config | tojson }})'>Edit</button>
           <button class="btn btn-danger btn-sm"
-            onclick="deleteTemplate({{ t.id }}, '{{ t.name | e }}')">Delete</button>
+            onclick='deleteTemplate({{ t.id }}, {{ t.name | tojson }})'>Delete</button>
         </div>
       </div>
       {% endfor %}
@@ -852,7 +854,7 @@
         </div>
         <div class="qi-price {% if not item.user_price %}none{% endif %}">
           {% if item.user_price %}
-            ${{ '%d'|format(item.user_price) }}
+            ${{ '%.0f'|format(item.user_price) }}
           {% else %}no price{% endif %}
         </div>
         <button class="btn btn-danger btn-sm" onclick="removeFromQueue({{ item.id }})">Remove</button>
@@ -910,12 +912,15 @@
           <div class="label-preview">
             <div class="lp-zone-a">
               <div class="lp-title" id="mPrevTitle"></div>
-              <div class="lp-artist" id="mPrevArtist"></div>
+              <div class="lp-artist"><span id="mPrevArtist"></span><span id="mPrevYear" style="display:none"></span></div>
             </div>
             <div class="lp-zone-bc">
               <div class="lp-zone-b">
                 <div class="lp-price empty" id="mPrevPrice">no price</div>
-                <div class="lp-genre" id="mPrevGenre"></div>
+                <div>
+                  <div class="lp-rec-label" id="mPrevLabel" style="display:none"></div>
+                  <div class="lp-genre" id="mPrevGenre"></div>
+                </div>
               </div>
               <div class="lp-zone-c">
                 <img class="lp-qr" id="mPrevQr" src="" alt="QR">
@@ -1028,12 +1033,18 @@ function doSearch() {
 
 // ── Per-release pricing refresh ──────────────────────────────────────────────
 async function refreshPrice(releaseId) {
-  alert('Pricing refresh started. Return to dashboard to monitor progress.');
-  await fetch('/api/pricing/start', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ force: true }),
-  });
+  showToast('Fetching latest price from Discogs…');
+  try {
+    const res = await fetch(`/api/release/${releaseId}/pricing/refresh`, { method: 'POST' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.error || 'Failed to fetch price', true);
+      return;
+    }
+    location.reload();
+  } catch (e) {
+    showToast('Network error — is the server running?', true);
+  }
 }
 
 // ── Notes save ───────────────────────────────────────────────────────────────
@@ -1080,24 +1091,32 @@ function syncNotesToPreview() {
   }
 }
 
+function applyConfigToPreview(cfg, ids) {
+  // Shared show/hide logic for both label previews.
+  // show_price/show_qr/show_genre/show_notes default ON; show_year/show_label default OFF.
+  const el = id => document.getElementById(id);
+  const zoneB = el(ids.price)?.closest('.lp-zone-b');
+  const zoneC = el(ids.qr)?.closest('.lp-zone-c');
+  const zoneD = el(ids.notes)?.closest('.lp-zone-d');
+  if (zoneB) zoneB.style.display = cfg.show_price !== false ? '' : 'none';
+  if (el(ids.genre)) el(ids.genre).style.display = cfg.show_genre !== false ? '' : 'none';
+  if (zoneC) zoneC.style.display = cfg.show_qr !== false ? '' : 'none';
+  if (zoneD) zoneD.style.display = cfg.show_notes !== false ? '' : 'none';
+  if (el(ids.year))  el(ids.year).style.display  = cfg.show_year  ? '' : 'none';
+  if (el(ids.label)) el(ids.label).style.display = cfg.show_label ? '' : 'none';
+}
+
+const EDITOR_PREVIEW_IDS = { price: 'prevPrice', genre: 'prevGenre', qr: 'prevQr',
+                             notes: 'prevNotes', year: 'prevYear', label: 'prevLabel' };
+const MODAL_PREVIEW_IDS  = { price: 'mPrevPrice', genre: 'mPrevGenre', qr: 'mPrevQr',
+                             notes: 'mPrevNotes', year: 'mPrevYear', label: 'mPrevLabel' };
+
 function onTemplateChange() {
   const sel = document.getElementById('editorTemplate');
   if (!sel) return;
   const opt = sel.options[sel.selectedIndex];
   try {
-    const cfg = JSON.parse(opt.dataset.config || '{}');
-    // Show/hide preview zones based on config
-    const priceEl  = document.getElementById('prevPrice');
-    const genreEl  = document.getElementById('prevGenre');
-    const qrEl     = document.getElementById('prevQr');
-    const notesEl  = document.getElementById('prevNotes');
-    const zoneB    = priceEl?.closest('.lp-zone-b');
-    const zoneC    = qrEl?.closest('.lp-zone-c');
-    const zoneD    = notesEl?.closest('.lp-zone-d');
-    if (zoneB) zoneB.style.display = cfg.show_price !== false ? '' : 'none';
-    if (genreEl) genreEl.style.display = cfg.show_genre !== false ? '' : 'none';
-    if (zoneC) zoneC.style.display = cfg.show_qr !== false ? '' : 'none';
-    if (zoneD) zoneD.style.display = cfg.show_notes !== false ? '' : 'none';
+    applyConfigToPreview(JSON.parse(opt.dataset.config || '{}'), EDITOR_PREVIEW_IDS);
   } catch (e) {}
 }
 
@@ -1315,6 +1334,9 @@ if (editorNotes) {
   editorNotes.addEventListener('input', () => { editorNotes._userEdited = true; });
 }
 
+// Apply the default template's field toggles to the preview on page load
+if (document.getElementById('editorTemplate')) onTemplateChange();
+
 // ── Label Print Modal ─────────────────────────────────────────────────────────
 async function openLabelModal(releaseId) {
   modalReleaseId = releaseId;
@@ -1339,6 +1361,9 @@ async function openLabelModal(releaseId) {
       data.title + (data.artist ? ' — ' + data.artist : '');
     document.getElementById('mPrevTitle').textContent  = (data.title || '').toUpperCase();
     document.getElementById('mPrevArtist').textContent = data.artist || '';
+    document.getElementById('mPrevYear').textContent   = data.year ? ' · ' + data.year : '';
+    document.getElementById('mPrevLabel').textContent  =
+      [data.label, data.catalog_number].filter(Boolean).join(' · ');
     if (qrEl) qrEl.src = `/api/qr/${releaseId}`;
 
     try {
@@ -1352,6 +1377,7 @@ async function openLabelModal(releaseId) {
 
     updateModalPreviewPrice();
     updateModalPreviewNotes();
+    onModalTemplateChange();  // apply the selected template's field toggles
   } catch(e) {
     document.getElementById('modalReleaseTitle').textContent = 'Failed to load — try the release detail page';
   }
@@ -1386,15 +1412,7 @@ function onModalTemplateChange() {
   const tpl = modalTemplates.find(t => t.id === parseInt(sel.value));
   if (!tpl) return;
   try {
-    const cfg    = JSON.parse(tpl.config);
-    const zoneB  = document.getElementById('mPrevPrice')?.closest('.lp-zone-b');
-    const zoneC  = document.getElementById('mPrevQr')?.closest('.lp-zone-c');
-    const zoneD  = document.getElementById('mPrevNotes')?.closest('.lp-zone-d');
-    const genreEl = document.getElementById('mPrevGenre');
-    if (zoneB)   zoneB.style.display   = cfg.show_price !== false ? '' : 'none';
-    if (genreEl) genreEl.style.display = cfg.show_genre !== false ? '' : 'none';
-    if (zoneC)   zoneC.style.display   = cfg.show_qr    !== false ? '' : 'none';
-    if (zoneD)   zoneD.style.display   = cfg.show_notes !== false ? '' : 'none';
+    applyConfigToPreview(JSON.parse(tpl.config), MODAL_PREVIEW_IDS);
   } catch(e) {}
 }
 

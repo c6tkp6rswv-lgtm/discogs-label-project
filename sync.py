@@ -26,6 +26,11 @@ from database import (
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+# Shared session: keeps the TLS connection to api.discogs.com alive across the
+# hundreds of paginated requests a sync makes, instead of reconnecting each time.
+_session = requests.Session()
+
+
 def _get(url: str, params: dict = None, retries: int = 3) -> dict:
     """
     Make an authenticated GET request to Discogs with retry + backoff.
@@ -33,7 +38,7 @@ def _get(url: str, params: dict = None, retries: int = 3) -> dict:
     """
     for attempt in range(retries):
         try:
-            response = requests.get(
+            response = _session.get(
                 url,
                 headers=Config.headers(),
                 params=params,

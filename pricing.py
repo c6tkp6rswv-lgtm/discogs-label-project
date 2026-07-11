@@ -26,6 +26,11 @@ from database import (
 
 # ── Fetch single release pricing ──────────────────────────────────────────────
 
+# Shared session: reuses the TLS connection across the hundreds of requests a
+# bulk refresh makes, instead of reconnecting for every release.
+_session = requests.Session()
+
+
 def fetch_pricing_for_release(release_id: int) -> dict | None:
     """
     Fetch current marketplace stats for a single release from Discogs.
@@ -44,7 +49,7 @@ def fetch_pricing_for_release(release_id: int) -> dict | None:
     params = {"curr_abbr": Config.CURRENCY}
 
     try:
-        response = requests.get(
+        response = _session.get(
             url,
             headers=Config.headers(),
             params=params,
@@ -120,7 +125,6 @@ class PricingRefresh:
                 update_sync_log(conn, log_id, 0, 0, "complete")
                 self._report(0, 0, "All pricing is current — nothing to refresh")
                 print("[PRICING] Nothing to refresh")
-                conn.close()
                 return {"updated": 0, "skipped": 0, "failed": 0, "log_id": log_id}
 
             print(f"[PRICING] Refreshing {total} records (TTL: {ttl}h)...")

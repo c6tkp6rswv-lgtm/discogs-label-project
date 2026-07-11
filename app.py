@@ -27,6 +27,7 @@ from database import (
     get_release_by_id,
     get_collection_stats,
     get_last_sync,
+    upsert_pricing,
     # Phase 2 — templates
     get_templates,
     get_template_by_id,
@@ -45,7 +46,7 @@ from database import (
     get_queue_stats,
 )
 from sync import CollectionSync
-from pricing import PricingRefresh
+from pricing import PricingRefresh, fetch_pricing_for_release
 from labels import generate_qr_png, render_labels_pdf
 
 
@@ -123,8 +124,8 @@ def dashboard():
 @app.route("/collection")
 def collection_page():
     search   = request.args.get("q", "")
-    page     = int(request.args.get("page", 1))
-    per_page = int(request.args.get("per_page", 50))
+    page     = max(request.args.get("page", 1, type=int) or 1, 1)
+    per_page = min(max(request.args.get("per_page", 50, type=int) or 50, 1), 200)
 
     conn = get_connection()
     try:
@@ -225,8 +226,8 @@ def api_sync_status():
 @app.route("/api/collection")
 def api_collection():
     search   = request.args.get("q", "")
-    page     = int(request.args.get("page", 1))
-    per_page = min(int(request.args.get("per_page", 50)), 200)
+    page     = max(request.args.get("page", 1, type=int) or 1, 1)
+    per_page = min(max(request.args.get("per_page", 50, type=int) or 50, 1), 200)
 
     conn = get_connection()
     try:
@@ -248,6 +249,24 @@ def api_release_detail(release_id: int):
     if not release:
         abort(404)
     return jsonify(dict(release))
+
+
+@app.route("/api/release/<int:release_id>/pricing/refresh", methods=["POST"])
+def api_refresh_release_pricing(release_id: int):
+    """Fetch fresh pricing for one release only (the dashboard job reprices everything)."""
+    conn = get_connection()
+    try:
+        release = get_release_by_id(conn, release_id)
+        if not release:
+            abort(404)
+        pricing = fetch_pricing_for_release(release_id)
+        if pricing is None:
+            return jsonify({"error": "Discogs did not return pricing (rate limited or offline)"}), 502
+        upsert_pricing(conn, pricing)
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify(pricing)
 
 
 @app.route("/api/release/<int:release_id>/notes", methods=["PUT"])
@@ -473,13 +492,16 @@ def api_export_single_label():
         }
 
     item = {
-        "title":       release["title"],
-        "artist":      release["artist"],
-        "genres":      release["genres"],
-        "discogs_url": release["discogs_url"],
-        "user_price":  user_price,
-        "user_notes":  user_notes,
-        "config":      cfg,
+        "title":          release["title"],
+        "artist":         release["artist"],
+        "genres":         release["genres"],
+        "year":           release["year"],
+        "label":          release["label"],
+        "catalog_number": release["catalog_number"],
+        "discogs_url":    release["discogs_url"],
+        "user_price":     user_price,
+        "user_notes":     user_notes,
+        "config":         cfg,
     }
 
     pdf_bytes = render_labels_pdf([item])

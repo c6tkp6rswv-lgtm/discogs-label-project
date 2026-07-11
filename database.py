@@ -293,6 +293,12 @@ def set_default_template(conn: sqlite3.Connection, template_id: int) -> bool:
 
 
 def delete_template(conn: sqlite3.Connection, template_id: int) -> bool:
+    # Queue items (including printed history) reference templates; detach them
+    # first or the FK constraint blocks the delete.
+    conn.execute(
+        "UPDATE print_queue SET template_id = NULL WHERE template_id = ?",
+        (template_id,)
+    )
     cur = conn.execute(
         "DELETE FROM label_templates WHERE id = ?", (template_id,)
     )
@@ -320,7 +326,8 @@ def seed_default_template(conn: sqlite3.Connection) -> None:
 
 def get_queue(conn: sqlite3.Connection, status: str = "pending") -> list[dict]:
     rows = conn.execute("""
-        SELECT pq.*, r.title, r.artist, r.genres, r.discogs_url, r.thumb_url,
+        SELECT pq.*, r.title, r.artist, r.genres, r.year, r.label,
+               r.catalog_number, r.discogs_url, r.thumb_url,
                lt.name AS template_name, lt.config AS template_config
         FROM print_queue pq
         JOIN releases r ON r.id = pq.release_id

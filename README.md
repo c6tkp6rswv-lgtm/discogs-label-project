@@ -4,6 +4,8 @@ A local web app that syncs your Discogs vinyl collection, caches market pricing,
 
 Built for record shops/sellers who want physical crate labels that stay in sync with their real Discogs listings, without manually pricing and designing every tag by hand.
 
+📄 [Read the design brief](https://c6tkp6rswv-lgtm.github.io/discogs-label-project/brief-v2.html) — the pricing model and label layout decisions, worked out before writing any code.
+
 ---
 
 ## Features

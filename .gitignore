@@ -24,3 +24,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Internal dev notes (kept locally, not for the public repo)
+handoff*.md

@@ -19,6 +19,7 @@ from database import (
     get_connection,
     upsert_release,
     get_most_recent_date_added,
+    get_last_sync,
     start_sync_log,
     update_sync_log,
 )
@@ -82,6 +83,16 @@ def _parse_release(item: dict) -> dict:
     info = item.get("basic_information", {})
     release_id = info.get("id") or item.get("id")
 
+    # Media condition lives in the collection instance's notes fields
+    # (field_id 1 = "Media Condition" on every Discogs account). Values look
+    # like "Very Good Plus (VG+)" — keep just the short grade code.
+    media_condition = None
+    for note in item.get("notes") or []:
+        if note.get("field_id") == 1 and note.get("value"):
+            value = note["value"].strip()
+            media_condition = value[value.rfind("(") + 1:-1] if value.endswith(")") else value
+            break
+
     # Artist: join multiple artists with comma
     artists = info.get("artists", [])
     artist = ", ".join(a.get("name", "").strip() for a in artists) if artists else None
@@ -102,7 +113,9 @@ def _parse_release(item: dict) -> dict:
     return {
         "id":             release_id,
         "instance_id":    item.get("instance_id"),
-        "title":          info.get("title"),
+        # Column is NOT NULL — a blocked/draft release with no title must not
+        # abort the whole sync.
+        "title":          info.get("title") or "(Untitled)",
         "artist":         artist,
         "year":           info.get("year"),
         "genres":         json.dumps(info.get("genres", [])),
@@ -115,6 +128,7 @@ def _parse_release(item: dict) -> dict:
         "folder_id":      item.get("folder_id", 0),
         "date_added":     item.get("date_added"),
         "rating":         item.get("rating", 0),
+        "media_condition": media_condition,
     }
 
 
@@ -148,7 +162,16 @@ class CollectionSync:
         try:
             synced = self._fetch_pages(conn, log_id, since_date=None)
             update_sync_log(conn, log_id, synced["synced"], synced["total"], "complete")
-            self._report(synced["synced"], synced["total"], "Full sync complete")
+            done_msg = "Full sync complete"
+            if synced.get("skipped"):
+                done_msg += f" ({synced['skipped']} bad record(s) skipped)"
+            # Collections with duplicate copies store one row per unique
+            # release — surface that so the count difference isn't a mystery.
+            unique = conn.execute("SELECT COUNT(*) AS c FROM releases").fetchone()["c"]
+            if unique < synced["synced"]:
+                done_msg += (f" — {synced['synced']} items map to {unique} unique "
+                             f"releases (duplicate copies share one entry)")
+            self._report(synced["synced"], synced["total"], done_msg)
             print(f"[SYNC] Full sync complete — {synced['synced']}/{synced['total']} records")
             return {"synced": synced["synced"], "total": synced["total"], "log_id": log_id}
 
@@ -171,6 +194,15 @@ class CollectionSync:
 
         if not since_date:
             print("[SYNC] No existing records found — falling back to full sync")
+            conn.close()
+            return self.full_sync()
+
+        # If no full sync has ever COMPLETED, the collection is only partially
+        # stored (e.g. a full sync died mid-run). An incremental sync would stop
+        # at the newest stored record and never backfill the older ones — run a
+        # full sync instead.
+        if not get_last_sync(conn, "full"):
+            print("[SYNC] No completed full sync on record — running full sync to backfill")
             conn.close()
             return self.full_sync()
 
@@ -204,6 +236,7 @@ class CollectionSync:
         page = 1
         total_items = 0
         synced = 0
+        skipped = 0
         stop_early = False
 
         while True:
@@ -235,8 +268,16 @@ class CollectionSync:
                     stop_early = True
                     break
 
-                release = _parse_release(item)
-                upsert_release(conn, release)
+                # One malformed record must not abort the remaining thousands —
+                # log it, skip it, keep going.
+                try:
+                    release = _parse_release(item)
+                    upsert_release(conn, release)
+                except Exception as e:
+                    skipped += 1
+                    print(f"[SYNC] Skipping record (instance {item.get('instance_id')}, "
+                          f"release {item.get('id')}): {e}")
+                    continue
                 synced += 1
 
                 self._report(synced, total_items, f"Synced: {release['title']}")
@@ -251,4 +292,6 @@ class CollectionSync:
 
             page += 1
 
-        return {"synced": synced, "total": total_items}
+        if skipped:
+            print(f"[SYNC] {skipped} record(s) skipped due to bad data — see log above")
+        return {"synced": synced, "total": total_items, "skipped": skipped}

@@ -191,6 +191,8 @@
     white-space: nowrap;
   }
   .lp-price.empty { font-size: 12px; color: #bbb; font-family: 'IBM Plex Mono', monospace; }
+  .lp-grade { font-family: 'IBM Plex Mono', monospace; font-size: 8px; font-weight: 600;
+    color: #000; margin-top: 2px; }
   .lp-genre { font-size: 6px; color: #777; overflow: hidden; white-space: nowrap; }
   .lp-rec-label { font-size: 6px; color: #777; overflow: hidden; white-space: nowrap; }
   .lp-zone-c {
@@ -633,6 +635,16 @@
             <small>Pre-filled from cached market price. Edit as needed. Blank = no price on label.</small>
           </div>
           <div class="field">
+            <label>Media Grade</label>
+            <select id="editorGrade" oninput="updatePreviewGrade()">
+              <option value="">— none —</option>
+              {% for g in ['M','NM','VG+','VG','G+','G','F','P'] %}
+              <option value="{{ g }}" {% if release.media_condition == g %}selected{% endif %}>{{ g }}</option>
+              {% endfor %}
+            </select>
+            <small>Pre-filled from your Discogs media condition. Printed only when the template's Grade toggle is on.</small>
+          </div>
+          <div class="field">
             <label>Label Notes</label>
             <textarea id="editorNotes" rows="3"
               placeholder="Notes to appear on the label..."
@@ -656,10 +668,13 @@
             </div>
             <div class="lp-zone-bc">
               <div class="lp-zone-b">
-                <div class="lp-price {% if not release.lowest_price %}empty{% endif %}" id="prevPrice">
-                  {% if release.lowest_price %}
-                    ${{ '%.0f'|format(release.lowest_price) }}
-                  {% else %}no price{% endif %}
+                <div>
+                  <div class="lp-price {% if not release.lowest_price %}empty{% endif %}" id="prevPrice">
+                    {% if release.lowest_price %}
+                      {{ currency_symbol }}{{ '%.0f'|format(release.lowest_price) }}
+                    {% else %}no price{% endif %}
+                  </div>
+                  <div class="lp-grade" id="prevGrade" style="display:none">{{ release.media_condition or '' }}</div>
                 </div>
                 <div>
                   {% if release.label %}
@@ -747,6 +762,9 @@
           <label class="toggle-item" id="tog-show_label">
             <input type="checkbox" name="show_label"> Record Label
           </label>
+          <label class="toggle-item" id="tog-show_grade">
+            <input type="checkbox" name="show_grade"> Grade
+          </label>
         </div>
       </div>
       <div class="btn-row" style="margin:0">
@@ -773,8 +791,9 @@
           </div>
           <div class="template-card-flags">
             {% for key, label in [('show_price','Price'),('show_qr','QR'),('show_genre','Genre'),
-                                   ('show_year','Year'),('show_notes','Notes'),('show_label','Label')] %}
-            <span class="flag {% if cfg.get(key, False if key in ['show_year','show_label'] else True) %}on{% else %}off{% endif %}">
+                                   ('show_year','Year'),('show_notes','Notes'),('show_label','Label'),
+                                   ('show_grade','Grade')] %}
+            <span class="flag {% if cfg.get(key, False if key in ['show_year','show_label','show_grade'] else True) %}on{% else %}off{% endif %}">
               {{ label }}
             </span>
             {% endfor %}
@@ -849,12 +868,13 @@
           <div class="qi-artist">{{ item.artist or '—' }}</div>
           <div class="qi-meta">
             Template: {{ item.template_name or 'none' }}
+            {% if item.media_condition %} · Grade: {{ item.media_condition }}{% endif %}
             {% if item.user_notes %} · Notes: {{ item.user_notes[:60] }}{% if item.user_notes|length > 60 %}…{% endif %}{% endif %}
           </div>
         </div>
         <div class="qi-price {% if not item.user_price %}none{% endif %}">
           {% if item.user_price %}
-            ${{ '%.0f'|format(item.user_price) }}
+            {{ currency_symbol }}{{ '%.0f'|format(item.user_price) }}
           {% else %}no price{% endif %}
         </div>
         <button class="btn btn-danger btn-sm" onclick="removeFromQueue({{ item.id }})">Remove</button>
@@ -901,6 +921,15 @@
             <small>Pre-filled from cached market price — edit as needed. Blank = no price on label.</small>
           </div>
           <div class="field">
+            <label>Media Grade</label>
+            <select id="modalGradeInput" oninput="updateModalPreviewGrade()">
+              <option value="">— none —</option>
+              <option>M</option><option>NM</option><option>VG+</option><option>VG</option>
+              <option>G+</option><option>G</option><option>F</option><option>P</option>
+            </select>
+            <small>Printed only when the template's Grade toggle is on.</small>
+          </div>
+          <div class="field">
             <label>Label Notes</label>
             <textarea id="modalNotesInput" rows="3"
               placeholder="Notes to print on label..."
@@ -916,7 +945,10 @@
             </div>
             <div class="lp-zone-bc">
               <div class="lp-zone-b">
-                <div class="lp-price empty" id="mPrevPrice">no price</div>
+                <div>
+                  <div class="lp-price empty" id="mPrevPrice">no price</div>
+                  <div class="lp-grade" id="mPrevGrade" style="display:none"></div>
+                </div>
                 <div>
                   <div class="lp-rec-label" id="mPrevLabel" style="display:none"></div>
                   <div class="lp-genre" id="mPrevGenre"></div>
@@ -946,6 +978,9 @@
 <div class="toast" id="toast"></div>
 
 <script>
+// Symbol matching the configured pricing currency (¥/€/£/$ …) — server-injected.
+const CURRENCY_SYMBOL = {{ currency_symbol | tojson }};
+
 // ── Toast ────────────────────────────────────────────────────────────────────
 function showToast(msg, isError = false) {
   const t = document.getElementById('toast');
@@ -1068,12 +1103,17 @@ function updatePreviewPrice() {
   const el  = document.getElementById('prevPrice');
   if (!el) return;
   if (val) {
-    el.textContent = '$' + Math.round(parseFloat(val));
+    el.textContent = CURRENCY_SYMBOL + Math.round(parseFloat(val));
     el.className = 'lp-price';
   } else {
     el.textContent = 'no price';
     el.className = 'lp-price empty';
   }
+}
+
+function updatePreviewGrade() {
+  const el = document.getElementById('prevGrade');
+  if (el) el.textContent = document.getElementById('editorGrade')?.value || '';
 }
 
 function updatePreviewNotes() {
@@ -1104,12 +1144,15 @@ function applyConfigToPreview(cfg, ids) {
   if (zoneD) zoneD.style.display = cfg.show_notes !== false ? '' : 'none';
   if (el(ids.year))  el(ids.year).style.display  = cfg.show_year  ? '' : 'none';
   if (el(ids.label)) el(ids.label).style.display = cfg.show_label ? '' : 'none';
+  if (el(ids.grade)) el(ids.grade).style.display = cfg.show_grade ? '' : 'none';
 }
 
 const EDITOR_PREVIEW_IDS = { price: 'prevPrice', genre: 'prevGenre', qr: 'prevQr',
-                             notes: 'prevNotes', year: 'prevYear', label: 'prevLabel' };
+                             notes: 'prevNotes', year: 'prevYear', label: 'prevLabel',
+                             grade: 'prevGrade' };
 const MODAL_PREVIEW_IDS  = { price: 'mPrevPrice', genre: 'mPrevGenre', qr: 'mPrevQr',
-                             notes: 'mPrevNotes', year: 'mPrevYear', label: 'mPrevLabel' };
+                             notes: 'mPrevNotes', year: 'mPrevYear', label: 'mPrevLabel',
+                             grade: 'mPrevGrade' };
 
 function onTemplateChange() {
   const sel = document.getElementById('editorTemplate');
@@ -1131,6 +1174,7 @@ async function addToQueue(releaseId) {
     template_id: templateSel ? parseInt(templateSel.value) : null,
     user_price:  price ? parseFloat(price) : null,
     user_notes:  notes,
+    media_condition: document.getElementById('editorGrade')?.value ?? '',
   };
 
   const res = await fetch('/api/queue', {
@@ -1229,7 +1273,8 @@ function openEditor() {
   document.getElementById('tplHeight').value = '50';
   document.querySelectorAll('#tplToggles input').forEach(cb => {
     const defaults = { show_price: true, show_qr: true, show_genre: true,
-                       show_year: false, show_notes: true, show_label: false };
+                       show_year: false, show_notes: true, show_label: false,
+                       show_grade: false };
     cb.checked = defaults[cb.name] !== undefined ? defaults[cb.name] : false;
     cb.closest('.toggle-item').classList.toggle('on', cb.checked);
   });
@@ -1253,7 +1298,8 @@ function editTemplate(id, configJson) {
   document.getElementById('tplHeight').value = cfg.label_height_mm || 50;
   document.querySelectorAll('#tplToggles input').forEach(cb => {
     const defaults = { show_price: true, show_qr: true, show_genre: true,
-                       show_year: false, show_notes: true, show_label: false };
+                       show_year: false, show_notes: true, show_label: false,
+                       show_grade: false };
     const val = cfg[cb.name] !== undefined ? cfg[cb.name] : (defaults[cb.name] ?? false);
     cb.checked = val;
     cb.closest('.toggle-item').classList.toggle('on', val);
@@ -1344,7 +1390,7 @@ async function openLabelModal(releaseId) {
 
   // Reset to blank loading state
   document.getElementById('modalReleaseTitle').textContent = 'Loading...';
-  ['mPrevTitle','mPrevArtist','mPrevGenre','mPrevNotes'].forEach(id => {
+  ['mPrevTitle','mPrevArtist','mPrevGenre','mPrevNotes','mPrevGrade'].forEach(id => {
     const el = document.getElementById(id); if (el) el.textContent = '';
   });
   const qrEl = document.getElementById('mPrevQr');
@@ -1374,9 +1420,11 @@ async function openLabelModal(releaseId) {
     document.getElementById('modalPriceInput').value =
       data.lowest_price ? data.lowest_price.toFixed(2) : '';
     document.getElementById('modalNotesInput').value = data.user_notes || '';
+    document.getElementById('modalGradeInput').value = data.media_condition || '';
 
     updateModalPreviewPrice();
     updateModalPreviewNotes();
+    updateModalPreviewGrade();
     onModalTemplateChange();  // apply the selected template's field toggles
   } catch(e) {
     document.getElementById('modalReleaseTitle').textContent = 'Failed to load — try the release detail page';
@@ -1397,13 +1445,18 @@ function updateModalPreviewPrice() {
   const val = document.getElementById('modalPriceInput')?.value;
   const el  = document.getElementById('mPrevPrice');
   if (!el) return;
-  if (val) { el.textContent = '$' + Math.round(parseFloat(val)); el.className = 'lp-price'; }
+  if (val) { el.textContent = CURRENCY_SYMBOL + Math.round(parseFloat(val)); el.className = 'lp-price'; }
   else     { el.textContent = 'no price'; el.className = 'lp-price empty'; }
 }
 
 function updateModalPreviewNotes() {
   const el = document.getElementById('mPrevNotes');
   if (el) el.textContent = document.getElementById('modalNotesInput')?.value || '';
+}
+
+function updateModalPreviewGrade() {
+  const el = document.getElementById('mPrevGrade');
+  if (el) el.textContent = document.getElementById('modalGradeInput')?.value || '';
 }
 
 function onModalTemplateChange() {
@@ -1426,10 +1479,12 @@ async function printNow() {
 
   if (btn) { btn.disabled = true; btn.textContent = 'Generating...'; }
 
+  const grade = document.getElementById('modalGradeInput')?.value || '';
   const url = `/api/label/export?release_id=${modalReleaseId}` +
               `&user_price=${encodeURIComponent(price)}` +
               `&user_notes=${encodeURIComponent(notes)}` +
-              `&template_id=${encodeURIComponent(template_id)}`;
+              `&template_id=${encodeURIComponent(template_id)}` +
+              `&media_condition=${encodeURIComponent(grade)}`;
   window.location = url;
 
   // Re-enable after browser picks up the download
@@ -1453,6 +1508,7 @@ async function addToQueueFromModal() {
       template_id: template_id,
       user_price:  price ? parseFloat(price) : null,
       user_notes:  notes,
+      media_condition: document.getElementById('modalGradeInput')?.value ?? '',
     }),
   });
 

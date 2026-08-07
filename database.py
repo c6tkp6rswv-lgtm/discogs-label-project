@@ -35,30 +35,51 @@ def init_db() -> None:
     conn = get_connection()
     try:
         conn.executescript(schema_sql)
+        _migrate(conn)
         conn.commit()
         print(f"[DB] Initialised at {Config.DATABASE_PATH}")
     finally:
         conn.close()
 
 
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns introduced after a table already exists (CREATE TABLE IF
+    NOT EXISTS won't touch existing databases)."""
+    for table, column, ddl in [
+        ("releases",    "media_condition", "ALTER TABLE releases ADD COLUMN media_condition TEXT"),
+        ("print_queue", "media_condition", "ALTER TABLE print_queue ADD COLUMN media_condition TEXT"),
+    ]:
+        cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in cols:
+            conn.execute(ddl)
+            print(f"[DB] Migrated: added {table}.{column}")
+
+
 # ── Release queries ───────────────────────────────────────────────────────────
 
 def upsert_release(conn: sqlite3.Connection, release: dict) -> None:
     """
-    Insert or update a release record.
-    Uses INSERT OR REPLACE so re-syncing is safe and idempotent.
+    Insert or update a release record, keyed on release id.
+    The upsert clause only covers id conflicts — a row holding this
+    instance_id under a different release id (e.g. after a Discogs release
+    merge) would still trip the UNIQUE(instance_id) constraint, so clear it
+    first.
     """
+    conn.execute(
+        "DELETE FROM releases WHERE instance_id = :instance_id AND id != :id",
+        release
+    )
     conn.execute("""
         INSERT INTO releases (
             id, instance_id, title, artist, year,
             genres, styles, formats, label, catalog_number,
             thumb_url, discogs_url, folder_id, date_added, rating,
-            updated_at
+            media_condition, updated_at
         ) VALUES (
             :id, :instance_id, :title, :artist, :year,
             :genres, :styles, :formats, :label, :catalog_number,
             :thumb_url, :discogs_url, :folder_id, :date_added, :rating,
-            datetime('now')
+            :media_condition, datetime('now')
         )
         ON CONFLICT(id) DO UPDATE SET
             instance_id    = excluded.instance_id,
@@ -75,6 +96,7 @@ def upsert_release(conn: sqlite3.Connection, release: dict) -> None:
             folder_id      = excluded.folder_id,
             date_added     = excluded.date_added,
             rating         = excluded.rating,
+            media_condition = excluded.media_condition,
             updated_at     = datetime('now')
     """, release)
 
@@ -313,6 +335,7 @@ def seed_default_template(conn: sqlite3.Connection) -> None:
         default_config = {
             "show_price": True, "show_qr": True, "show_genre": True,
             "show_year": False, "show_notes": True, "show_label": False,
+            "show_grade": False,
             "label_width_mm": 50, "label_height_mm": 50,
         }
         conn.execute(
@@ -328,6 +351,7 @@ def get_queue(conn: sqlite3.Connection, status: str = "pending") -> list[dict]:
     rows = conn.execute("""
         SELECT pq.*, r.title, r.artist, r.genres, r.year, r.label,
                r.catalog_number, r.discogs_url, r.thumb_url,
+               r.media_condition AS release_media_condition,
                lt.name AS template_name, lt.config AS template_config
         FROM print_queue pq
         JOIN releases r ON r.id = pq.release_id
@@ -335,15 +359,24 @@ def get_queue(conn: sqlite3.Connection, status: str = "pending") -> list[dict]:
         WHERE pq.status = ?
         ORDER BY pq.created_at ASC
     """, (status,)).fetchall()
-    return [dict(r) for r in rows]
+    items = []
+    for r in rows:
+        item = dict(r)
+        # NULL = grade never chosen for this print job (e.g. bulk add) — fall
+        # back to the grade synced from Discogs. '' = explicitly cleared.
+        if item.get("media_condition") is None:
+            item["media_condition"] = item.get("release_media_condition")
+        items.append(item)
+    return items
 
 
 def add_to_queue(conn: sqlite3.Connection, release_id: int,
                  user_price: float | None, template_id: int | None,
-                 user_notes: str | None) -> int:
+                 user_notes: str | None,
+                 media_condition: str | None = None) -> int:
     cur = conn.execute(
-        "INSERT INTO print_queue (release_id, user_price, template_id, user_notes) VALUES (?, ?, ?, ?)",
-        (release_id, user_price, template_id, user_notes or "")
+        "INSERT INTO print_queue (release_id, user_price, template_id, user_notes, media_condition) VALUES (?, ?, ?, ?, ?)",
+        (release_id, user_price, template_id, user_notes or "", media_condition)
     )
     conn.commit()
     return cur.lastrowid

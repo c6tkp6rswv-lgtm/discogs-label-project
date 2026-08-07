@@ -4,7 +4,7 @@ labels.py — QR code generation and label PDF rendering.
 Each PDF page is one label at the exact physical NIIMBOT paper size.
 Layout zones (top→bottom):
   A  30% — Title (bold) + Artist (+ year, if enabled)
-  BC 57% — Zone B: Price (dominant) + record label + Genre  |  Zone C: QR code + "DISCOGS"
+  BC 57% — Zone B: Price (dominant) + grade + record label + Genre  |  Zone C: QR code + "DISCOGS"
   D  13% — Notes (free text)
 
 Zone B|C split: B 55% width, C 45% width.
@@ -175,15 +175,23 @@ def _render_page(c, item: dict, w: float, h: float):
     artist_y = max(zone_a_y + _PAD + 4.5, last_title_y - 4 - 6.5)
     _fitted_text(c, artist, _PAD, artist_y, w - 2 * _PAD, "Helvetica", 6.5)
 
-    # ── Zone B: Price + Genre ─────────────────────────────────────────────────
+    # ── Zone B: Price + Grade + Genre ─────────────────────────────────────────
     if cfg.get("show_price", True):
         price = item.get("user_price")
         if price is not None:
-            price_str = f"${price:.0f}"
+            price_str = f"{Config.currency_symbol()}{price:.0f}"
             c.setFillColorRGB(0, 0, 0)
             _fitted_text(c, price_str, _PAD,
                          zone_bc_y + zone_bc_h * 0.52,
                          zone_b_w - _PAD, "Helvetica-Bold", 17)
+
+    if cfg.get("show_grade"):
+        grade = item.get("media_condition")
+        if grade:
+            c.setFillColorRGB(0, 0, 0)
+            _fitted_text(c, grade, _PAD,
+                         zone_bc_y + zone_bc_h * 0.52 - 11,
+                         zone_b_w - 2 * _PAD, "Helvetica-Bold", 7)
 
     if cfg.get("show_label"):
         label_str = " · ".join(

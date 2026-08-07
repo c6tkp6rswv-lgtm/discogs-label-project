@@ -12,8 +12,10 @@ Built for record shops/sellers who want physical crate labels that stay in sync 
 
 - **Collection sync** — full or incremental sync from the Discogs API, rate-limited to stay under Discogs' request limits
 - **Pricing cache** — pulls lowest current marketplace ask price per release, cached with a configurable TTL (reference only — never auto-applied to a label)
-- **Label editor** — live 50×50mm label preview per release: title, artist, price, genre, QR code, and free-text notes
+- **Label editor** — live 50×50mm label preview per release: title, artist, price, genre, QR code, media grade, and free-text notes
 - **Label templates** — save multiple reusable layouts (which fields show/hide, label dimensions), set a default
+- **Media grade** — optional Discogs condition grade (M / NM / VG+ / VG / G+ / G / F / P) printed under the price, pre-filled from your collection's Media Condition field
+- **Currency aware** — the price on labels uses the symbol for your configured currency (¥, €, £, $ …)
 - **Print queue** — bulk-select records from your collection, queue them with per-item price/notes overrides, and export the whole batch as one PDF
 - **Search & browse** — searchable, paginated collection table
 
@@ -59,8 +61,10 @@ Edit `.env` and fill in:
 ```
 DISCOGS_USER_TOKEN=your_token_here
 DISCOGS_USERNAME=your_discogs_username
-CURRENCY=AUD   # or USD, GBP, EUR etc.
+CURRENCY=AUD   # or USD, GBP, EUR, JPY etc.
 ```
+
+`CURRENCY` drives both the marketplace pricing lookups **and** the symbol printed on labels (JPY → ¥, EUR → €, GBP → £, and so on).
 
 ### 4. Run
 
@@ -141,8 +145,14 @@ Labels are 50×50mm, rendered with ReportLab in three horizontal zones:
 | Zone | Proportion | Content |
 |------|-----------|---------|
 | A (top) | 30% | Title + artist |
-| BC (middle) | 57% | Price + genre (left) · QR code (right) |
+| BC (middle) | 57% | Price + grade + genre (left) · QR code (right) |
 | D (bottom) | 13% | Free-text notes |
+
+---
+
+## Thanks
+
+Thanks to **piffleskronk** for testing — running the app against a ~6,500-item collection surfaced the sync robustness fixes, and prompted the currency symbol support and the media grade toggle.
 
 ---
 

@@ -26,6 +26,18 @@ class Config:
     # Currency code for Discogs marketplace pricing
     CURRENCY: str = os.getenv("CURRENCY", "AUD")
 
+    # Symbol printed in front of the price on labels, keyed by the
+    # marketplace currencies Discogs supports. Unknown codes fall back to "$".
+    CURRENCY_SYMBOLS: dict = {
+        "USD": "$", "AUD": "$", "CAD": "$", "NZD": "$", "MXN": "$",
+        "JPY": "¥", "EUR": "€", "GBP": "£", "BRL": "R$", "ZAR": "R",
+        "CHF": "CHF ", "SEK": "kr ", "DKK": "kr ",
+    }
+
+    @classmethod
+    def currency_symbol(cls) -> str:
+        return cls.CURRENCY_SYMBOLS.get(cls.CURRENCY.upper(), "$")
+
     # ── Flask ─────────────────────────────────────────────────
     SECRET_KEY: str = os.getenv("SECRET_KEY", "dev-secret-change-this")
     DEBUG:      bool = os.getenv("DEBUG", "true").lower() == "true"

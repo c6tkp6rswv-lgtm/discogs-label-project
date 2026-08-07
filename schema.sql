@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS releases (
     folder_id       INTEGER DEFAULT 0,
     date_added      TEXT,                   -- ISO8601 from Discogs
     rating          INTEGER DEFAULT 0,      -- User's Discogs rating (0–5)
+    media_condition TEXT,                   -- Discogs grade code e.g. 'VG+' (from collection notes)
 
     -- User content
     user_notes      TEXT,                   -- Free-text notes for label (Phase 2)
@@ -92,6 +93,7 @@ CREATE TABLE IF NOT EXISTS print_queue (
     user_price      REAL,                   -- User-set price (nullable = no price shown)
     template_id     INTEGER,
     user_notes      TEXT,                   -- Notes to print on this label
+    media_condition TEXT,                   -- Grade for this label; NULL = use release's grade, '' = none
     status          TEXT DEFAULT 'pending', -- 'pending' | 'printed' | 'cancelled'
     created_at      TEXT DEFAULT (datetime('now')),
     printed_at      TEXT,

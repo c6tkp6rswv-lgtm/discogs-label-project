@@ -59,13 +59,17 @@ app.jinja_env.filters["fromjson"] = json.loads
 
 @app.context_processor
 def inject_queue_stats():
-    """Make queue_stats available in every template (drives nav badge)."""
+    """Make queue_stats + currency available in every template."""
     conn = get_connection()
     try:
         stats = get_queue_stats(conn)
     finally:
         conn.close()
-    return {"queue_stats": stats}
+    return {
+        "queue_stats": stats,
+        "currency_symbol": Config.currency_symbol(),
+        "currency": Config.CURRENCY,
+    }
 
 
 # ── Shared background job state ───────────────────────────────────────────────
@@ -408,9 +412,11 @@ def api_add_to_queue():
     user_price  = data.get("user_price")       # float or None
     template_id = data.get("template_id")
     user_notes  = data.get("user_notes", "")
+    media_condition = data.get("media_condition")  # None = inherit release grade
     conn = get_connection()
     try:
-        item_id = add_to_queue(conn, release_id, user_price, template_id, user_notes)
+        item_id = add_to_queue(conn, release_id, user_price, template_id,
+                               user_notes, media_condition)
     finally:
         conn.close()
     return jsonify({"id": item_id}), 201
@@ -463,6 +469,7 @@ def api_export_single_label():
     user_price  = request.args.get("user_price",  type=float)
     user_notes  = request.args.get("user_notes",  default="")
     template_id = request.args.get("template_id", type=int)
+    media_condition = request.args.get("media_condition")  # absent = use release grade
 
     if not release_id:
         return jsonify({"error": "release_id is required"}), 400
@@ -488,6 +495,7 @@ def api_export_single_label():
         cfg = {
             "show_price": True, "show_qr": True, "show_genre": True,
             "show_year": False, "show_notes": True, "show_label": False,
+            "show_grade": False,
             "label_width_mm": 50, "label_height_mm": 50,
         }
 
@@ -501,6 +509,8 @@ def api_export_single_label():
         "discogs_url":    release["discogs_url"],
         "user_price":     user_price,
         "user_notes":     user_notes,
+        "media_condition": (media_condition if media_condition is not None
+                            else release.get("media_condition")),
         "config":         cfg,
     }
 
@@ -531,6 +541,7 @@ def api_export_queue():
                 item["config"] = {
                     "show_price": True, "show_qr": True, "show_genre": True,
                     "show_year": False, "show_notes": True, "show_label": False,
+                    "show_grade": False,
                     "label_width_mm": 50, "label_height_mm": 50,
                 }
 

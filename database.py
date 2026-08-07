@@ -55,6 +55,26 @@ def _migrate(conn: sqlite3.Connection) -> None:
             print(f"[DB] Migrated: added {table}.{column}")
 
 
+# ── App settings ──────────────────────────────────────────────────────────────
+
+def get_setting(conn: sqlite3.Connection, key: str,
+                default: str | None = None) -> str | None:
+    row = conn.execute(
+        "SELECT value FROM app_settings WHERE key = ?", (key,)
+    ).fetchone()
+    return row["value"] if row else default
+
+
+def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
+    conn.execute("""
+        INSERT INTO app_settings (key, value, updated_at)
+        VALUES (?, ?, datetime('now'))
+        ON CONFLICT(key) DO UPDATE SET
+            value = excluded.value, updated_at = datetime('now')
+    """, (key, value))
+    conn.commit()
+
+
 # ── Release queries ───────────────────────────────────────────────────────────
 
 def upsert_release(conn: sqlite3.Connection, release: dict) -> None:

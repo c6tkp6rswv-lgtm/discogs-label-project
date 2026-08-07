@@ -424,6 +424,24 @@
       {% endif %}
     </div>
 
+    <!-- Settings -->
+    <div class="sync-panel">
+      <h2>Settings</h2>
+      <div class="field" style="max-width:320px;margin-bottom:0">
+        <label>Currency</label>
+        <select id="currencySelect" onchange="setCurrency(this.value)">
+          {% for code in currency_options %}
+          <option value="{{ code }}" {% if code == currency %}selected{% endif %}>
+            {{ code }} ({{ currency_symbols[code] | trim }})
+          </option>
+          {% endfor %}
+        </select>
+        <small>Used for market price lookups and the symbol printed on labels.
+          After changing, run "Refresh Pricing" so cached prices are re-fetched
+          in the new currency.</small>
+      </div>
+    </div>
+
     <!-- Quick collection preview -->
     {% if stats.total_records %}
     <p style="margin-bottom:16px;">
@@ -1057,6 +1075,27 @@ async function pollStatus() {
     }
   } catch (e) {
     // Server might be briefly busy — don't stop polling
+  }
+}
+
+// ── Currency setting ─────────────────────────────────────────────────────────
+async function setCurrency(code) {
+  try {
+    const res = await fetch('/api/settings/currency', {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ currency: code }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.error || 'Failed to change currency', true);
+      return;
+    }
+    const data = await res.json();
+    showToast(`✓ Currency set to ${data.currency} (${data.symbol.trim()}) — run Refresh Pricing to update cached prices`);
+    setTimeout(() => location.reload(), 1800);
+  } catch (e) {
+    showToast('Network error — is the server running?', true);
   }
 }
 

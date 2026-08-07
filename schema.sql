@@ -69,6 +69,16 @@ CREATE TABLE IF NOT EXISTS sync_log (
 );
 
 
+-- ── App settings ─────────────────────────────────────────────
+-- User-adjustable settings that override the .env defaults
+-- (e.g. 'currency', changed from the dashboard dropdown).
+CREATE TABLE IF NOT EXISTS app_settings (
+    key         TEXT PRIMARY KEY,
+    value       TEXT NOT NULL,
+    updated_at  TEXT DEFAULT (datetime('now'))
+);
+
+
 -- ── Label templates (Phase 2) ─────────────────────────────────
 -- Config stored as JSON. Example config:
 -- {

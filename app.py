@@ -23,6 +23,8 @@ from config import Config
 from database import (
     init_db,
     get_connection,
+    get_setting,
+    set_setting,
     get_releases,
     get_release_by_id,
     get_collection_stats,
@@ -69,6 +71,8 @@ def inject_queue_stats():
         "queue_stats": stats,
         "currency_symbol": Config.currency_symbol(),
         "currency": Config.CURRENCY,
+        "currency_symbols": Config.CURRENCY_SYMBOLS,
+        "currency_options": sorted(Config.CURRENCY_SYMBOLS),
     }
 
 
@@ -156,6 +160,22 @@ def release_detail(release_id: int):
 
 
 # ── JSON API ──────────────────────────────────────────────────────────────────
+
+@app.route("/api/settings/currency", methods=["PUT"])
+def api_set_currency():
+    """Change the pricing/label currency from the dashboard dropdown."""
+    data = request.get_json(silent=True) or {}
+    code = (data.get("currency") or "").strip().upper()
+    if code not in Config.CURRENCY_SYMBOLS:
+        return jsonify({"error": f"Unsupported currency '{code}'"}), 400
+    conn = get_connection()
+    try:
+        set_setting(conn, "currency", code)
+    finally:
+        conn.close()
+    Config.CURRENCY = code
+    return jsonify({"currency": code, "symbol": Config.currency_symbol()})
+
 
 @app.route("/api/sync/start", methods=["POST"])
 def api_sync_start():
@@ -588,6 +608,10 @@ if __name__ == "__main__":
     conn = get_connection()
     try:
         seed_default_template(conn)
+        # A currency chosen from the dashboard overrides the .env default
+        saved_currency = get_setting(conn, "currency")
+        if saved_currency in Config.CURRENCY_SYMBOLS:
+            Config.CURRENCY = saved_currency
     finally:
         conn.close()
     print(f"\n✓  Discogs Label Tool running at http://localhost:{Config.PORT}\n")

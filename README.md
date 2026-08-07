@@ -64,7 +64,7 @@ DISCOGS_USERNAME=your_discogs_username
 CURRENCY=AUD   # or USD, GBP, EUR, JPY etc.
 ```
 
-`CURRENCY` drives both the marketplace pricing lookups **and** the symbol printed on labels (JPY → ¥, EUR → €, GBP → £, and so on).
+`CURRENCY` drives both the marketplace pricing lookups **and** the symbol printed on labels (JPY → ¥, EUR → €, GBP → £, and so on). It's only the initial default — you can change currency at any time from the dropdown on the dashboard, which takes precedence from then on.
 
 ### 4. Run
 
@@ -83,6 +83,7 @@ Open [http://localhost:5000](http://localhost:5000)
 | **Full sync** | Dashboard → "Full Sync". Fetches all releases. |
 | **Incremental sync** | Dashboard → "Sync New". Only fetches releases added since last sync. |
 | **Refresh pricing** | "Refresh Pricing" (whole collection) or "refresh" on a single release page. |
+| **Change currency** | Dashboard → Settings → Currency dropdown. Then run "Refresh Pricing" so cached prices are re-fetched in the new currency. |
 | **Browse collection** | `/collection` — searchable, paginated table. |
 | **Print a label** | Open a release → Label Editor, or click "Print" from the collection table for the quick modal. |
 | **Manage templates** | `/templates` — create/edit layouts, set a default. |

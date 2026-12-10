@@ -31,12 +31,18 @@ from database import (
 _session = requests.Session()
 
 
-def fetch_pricing_for_release(release_id: int) -> dict | None:
+def fetch_pricing_for_release(release_id: int,
+                              rate_limit_waits: tuple[int, ...] = ()) -> dict | None:
     """
     Fetch current marketplace stats for a single release from Discogs.
 
     Endpoint: GET /marketplace/stats/{release_id}
     Returns: {lowest_price, num_for_sale, currency} or None on failure.
+
+    rate_limit_waits: seconds to back off before each retry after a 429.
+    The bulk refresh passes some so a rate-limit burst pauses the run instead
+    of marking a long string of releases as failed; the single-release
+    button passes none so the web request returns straight away.
 
     The API returns:
     {
@@ -49,12 +55,13 @@ def fetch_pricing_for_release(release_id: int) -> dict | None:
     params = {"curr_abbr": Config.CURRENCY}
 
     try:
-        response = _session.get(
-            url,
-            headers=Config.headers(),
-            params=params,
-            timeout=10,
-        )
+        response = _session.get(url, headers=Config.headers(), params=params, timeout=10)
+        for wait in rate_limit_waits:
+            if response.status_code != 429:
+                break
+            print(f"[PRICING] Rate limited — pausing {wait}s")
+            time.sleep(wait)
+            response = _session.get(url, headers=Config.headers(), params=params, timeout=10)
 
         if response.status_code == 200:
             data = response.json()
@@ -118,7 +125,7 @@ class PricingRefresh:
 
         try:
             ttl = 0 if force else Config.PRICING_CACHE_TTL
-            stale_ids = get_stale_release_ids(conn, ttl)
+            stale_ids = get_stale_release_ids(conn, ttl, Config.CURRENCY)
             total = len(stale_ids)
 
             if total == 0:
@@ -136,7 +143,7 @@ class PricingRefresh:
             for i, release_id in enumerate(stale_ids):
                 self._report(i, total, f"Fetching price for release {release_id}...")
 
-                pricing = fetch_pricing_for_release(release_id)
+                pricing = fetch_pricing_for_release(release_id, rate_limit_waits=(30, 60))
 
                 if pricing is not None:
                     upsert_pricing(conn, pricing)

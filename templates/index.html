@@ -337,6 +337,7 @@
     <div class="nav-section">Collection</div>
     <a href="/" class="nav-link {% if not page or page == 'dashboard' %}active{% endif %}">Dashboard</a>
     <a href="/collection" class="nav-link {% if page == 'collection' %}active{% endif %}">Collection</a>
+    <a href="/sold" class="nav-link {% if page == 'sold' %}active{% endif %}">Sold / Removed</a>
     <div class="nav-section">Labels</div>
     <a href="/templates" class="nav-link {% if page == 'templates' %}active{% endif %}">Templates</a>
     <a href="/queue" class="nav-link {% if page == 'queue' %}active{% endif %}">
@@ -395,12 +396,21 @@
       </div>
     </div>
 
+    {% if stats.removed_records %}
+    <p style="margin:-20px 0 28px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted)">
+      + {{ stats.removed_records }} no longer in your Discogs collection ·
+      <a href="/sold" style="color:var(--accent);text-decoration:none">view sold / removed →</a>
+    </p>
+    {% endif %}
+
     <!-- Sync controls -->
     <div class="sync-panel">
       <h2>Sync Controls</h2>
       <div class="btn-row">
-        <button class="btn btn-primary" onclick="startJob('sync', 'full')">↓ Full Sync</button>
-        <button class="btn btn-secondary" onclick="startJob('sync', 'incremental')">↓ Sync New</button>
+        <button class="btn btn-primary" onclick="startJob('sync', 'full')"
+          title="Fetches everything: picks up edits, and moves records you no longer own to Sold / Removed">↓ Full Sync</button>
+        <button class="btn btn-secondary" onclick="startJob('sync', 'incremental')"
+          title="Fast: only records added since the last sync. Run Full Sync to catch sales and edits">↓ Sync New</button>
         <button class="btn btn-blue" onclick="startJob('pricing', null)">$ Refresh Pricing</button>
         <button class="btn btn-danger" onclick="startJob('pricing', null, true)"
           style="margin-left:auto">$ Force Reprice All</button>
@@ -452,24 +462,39 @@
 
 
     <!-- ════════════════════════════════════════════ COLLECTION ══ -->
-    {% elif page == 'collection' %}
+    {% elif page in ('collection', 'sold') %}
+    {% set sold = page == 'sold' %}
+    {% set list_path = '/sold' if sold else '/collection' %}
 
     <div class="page-header">
+      {% if sold %}
+      <h1>SOLD <span>/ REMOVED</span></h1>
+      <p class="page-sub">Records no longer in your Discogs collection — found by Full Sync.
+        {{ collection.total }} records · Page {{ collection.page }} of {{ collection.pages }}</p>
+      {% else %}
       <h1>YOUR <span>COLLECTION</span></h1>
       <p class="page-sub">{{ collection.total }} records · Page {{ collection.page }} of {{ collection.pages }}</p>
+      {% endif %}
     </div>
 
     <div class="search-bar">
       <input type="text" id="searchInput" placeholder="Search title, artist, genre..."
         value="{{ search }}" onkeydown="if(event.key==='Enter') doSearch()">
       <button class="btn btn-primary" onclick="doSearch()">Search</button>
-      {% if search %}<a href="/collection" class="btn btn-secondary">Clear</a>{% endif %}
+      {% if search %}<a href="{{ list_path }}" class="btn btn-secondary">Clear</a>{% endif %}
     </div>
 
     {% if collection.releases %}
     <table>
       <thead>
         <tr>
+          {% if sold %}
+          <th>Title / Artist</th>
+          <th>Format</th>
+          <th>Last Label Price</th>
+          <th>Labelled</th>
+          <th>Removed</th>
+          {% else %}
           <th style="width:32px">
             <input type="checkbox" id="selectAll" onclick="toggleSelectAll(this)">
           </th>
@@ -480,10 +505,24 @@
           <th>Lowest Ask</th>
           <th>For Sale</th>
           <th></th>
+          {% endif %}
         </tr>
       </thead>
       <tbody>
       {% for r in collection.releases %}
+        {% if sold %}
+        <tr>
+          <td style="cursor:pointer" onclick="window.location='/release/{{ r.id }}'">
+            <div class="td-title">{{ r.title }}</div>
+            <div class="td-artist">{{ r.artist or '—' }}</div>
+          </td>
+          <td><div class="td-tag">{{ r.formats or '—' }}</div></td>
+          {% set last_price = r.last_label_price | label_price %}
+          <td class="td-price {% if not last_price %}na{% endif %}">{{ last_price or '—' }}</td>
+          <td class="td-year">{{ (r.last_printed_at or '')[:10] or 'never' }}</td>
+          <td class="td-year">{{ (r.removed_at or '')[:10] }}</td>
+        </tr>
+        {% else %}
         <tr>
           <td onclick="event.stopPropagation()">
             <input type="checkbox" class="row-check" value="{{ r.id }}"
@@ -513,17 +552,18 @@
               onclick="openLabelModal({{ r.id }})">Print</button>
           </td>
         </tr>
+        {% endif %}
       {% endfor %}
       </tbody>
     </table>
 
     <div class="pagination">
       {% if collection.page > 1 %}
-        <a href="/collection?page={{ collection.page - 1 }}&q={{ search | urlencode }}">← Prev</a>
+        <a href="{{ list_path }}?page={{ collection.page - 1 }}&q={{ search | urlencode }}">← Prev</a>
       {% endif %}
       <span class="current">{{ collection.page }}</span>
       {% if collection.page < collection.pages %}
-        <a href="/collection?page={{ collection.page + 1 }}&q={{ search | urlencode }}">Next →</a>
+        <a href="{{ list_path }}?page={{ collection.page + 1 }}&q={{ search | urlencode }}">Next →</a>
       {% endif %}
       <span class="info">{{ collection.total }} records</span>
     </div>
@@ -531,17 +571,21 @@
     {% else %}
     <div class="empty">
       <h3>NO RECORDS FOUND</h3>
-      <p>{% if search %}No matches for "{{ search }}"{% else %}Run a sync to populate your collection{% endif %}</p>
+      <p>{% if search %}No matches for "{{ search }}"
+         {% elif sold %}Nothing here yet — records you sell or remove on Discogs appear after a Full Sync
+         {% else %}Run a sync to populate your collection{% endif %}</p>
     </div>
     {% endif %}
 
     <!-- Multi-select action bar -->
+    {% if not sold %}
     <div class="select-bar" id="selectBar">
       <span class="sel-count" id="selCount">0</span> records selected
       <select id="bulkTemplate">{# populated via JS after page load #}</select>
       <button class="btn btn-primary btn-sm" onclick="bulkAddToQueue()">+ Add to Queue</button>
       <button class="btn btn-secondary btn-sm" onclick="clearSelection()">Clear</button>
     </div>
+    {% endif %}
 
 
     <!-- ════════════════════════════════════════════ RELEASE ══ -->
@@ -552,6 +596,12 @@
         font-size:11px;text-decoration:none;display:block;margin-bottom:12px;">← COLLECTION</a>
       <h1>{{ release.title }}</h1>
       <p class="page-sub">{{ release.artist }}</p>
+      {% if release.removed_at %}
+      <p style="margin-top:10px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent)">
+        ● No longer in your Discogs collection (since {{ release.removed_at[:10] }}) —
+        <a href="/sold" style="color:var(--accent)">sold / removed</a>
+      </p>
+      {% endif %}
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px;">
@@ -647,10 +697,10 @@
           <div class="field">
             <label>Label Price</label>
             <input type="number" id="editorPrice" step="1" min="0"
-              value="{{ release.lowest_price | whole_price if release.lowest_price else '' }}"
+              value="{{ release.suggested_price if release.suggested_price is not none else '' }}"
               placeholder="Leave blank to omit price"
               oninput="updatePreviewPrice()">
-            <small>Pre-filled from cached market price. Edit as needed. Blank = no price on label.</small>
+            <small>Pre-filled from the cached {{ currency }} market price{% if release.lowest_price and release.suggested_price is none %} (cached price is in {{ release.currency }} — refresh it to pre-fill){% endif %}. Edit as needed. Blank = no price on label.</small>
           </div>
           <div class="field">
             <label>Media Grade</label>
@@ -687,8 +737,8 @@
             <div class="lp-zone-bc">
               <div class="lp-zone-b">
                 <div>
-                  <div class="lp-price {% if not release.lowest_price %}empty{% endif %}" id="prevPrice">
-                    {% if release.lowest_price %}{{ release.lowest_price | label_price }}{% else %}no price{% endif %}
+                  <div class="lp-price {% if release.suggested_price is none %}empty{% endif %}" id="prevPrice">
+                    {% if release.suggested_price is not none %}{{ release.suggested_price | label_price }}{% else %}no price{% endif %}
                   </div>
                   <div class="lp-grade" id="prevGrade" style="display:none">{{ release.media_condition or '' }}</div>
                 </div>
@@ -1049,6 +1099,21 @@ async function startJob(type, subtype, force = false) {
   pollTimer = setInterval(pollStatus, 1200);
 }
 
+// If a sync/pricing job is already running (page reloaded, or opened in
+// another tab), show its progress instead of an idle panel.
+(async function resumeRunningJob() {
+  const wrap = document.getElementById('progressWrap');
+  if (!wrap) return;
+  try {
+    const data = await (await fetch('/api/sync/status')).json();
+    if (!data.running) return;
+    wrap.classList.add('active');
+    document.querySelectorAll('.btn').forEach(b => b.disabled = true);
+    pollTimer = setInterval(pollStatus, 1200);
+    pollStatus();
+  } catch (e) {}
+})();
+
 async function pollStatus() {
   try {
     const res  = await fetch('/api/sync/status');
@@ -1099,7 +1164,7 @@ async function setCurrency(code) {
 // ── Collection search ────────────────────────────────────────────────────────
 function doSearch() {
   const q = document.getElementById('searchInput').value.trim();
-  window.location = '/collection?q=' + encodeURIComponent(q);
+  window.location = location.pathname + '?q=' + encodeURIComponent(q);
 }
 
 // ── Per-release pricing refresh ──────────────────────────────────────────────
@@ -1294,8 +1359,10 @@ async function bulkAddToQueue() {
     const res = await fetch('/api/templates');
     if (!res.ok) return;
     modalTemplates = await res.json();
+    const esc = str => String(str).replace(/[&<>"']/g,
+      ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const optHTML = modalTemplates.map(t =>
-      `<option value="${t.id}"${t.is_default ? ' selected' : ''}>${t.name}</option>`
+      `<option value="${t.id}"${t.is_default ? ' selected' : ''}>${esc(t.name)}</option>`
     ).join('');
     if (bulkSel)  bulkSel.innerHTML  = optHTML;
     if (modalSel) modalSel.innerHTML = optHTML;
@@ -1455,7 +1522,7 @@ async function openLabelModal(releaseId) {
     } catch(e) {}
 
     document.getElementById('modalPriceInput').value =
-      data.lowest_price ? Math.round(data.lowest_price) : '';
+      data.suggested_price ?? '';  // null when cached in another currency
     document.getElementById('modalNotesInput').value = data.user_notes || '';
     document.getElementById('modalGradeInput').value = data.media_condition || '';
 

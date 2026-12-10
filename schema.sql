@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS releases (
     date_added      TEXT,                   -- ISO8601 from Discogs
     rating          INTEGER DEFAULT 0,      -- User's Discogs rating (0–5)
     media_condition TEXT,                   -- Discogs grade code e.g. 'VG+' (from collection notes)
+    removed_at      TEXT,                   -- Set when a full sync no longer finds it on Discogs (sold/removed); NULL = in collection
 
     -- User content
     user_notes      TEXT,                   -- Free-text notes for label (Phase 2)

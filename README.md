@@ -18,6 +18,7 @@ Built for record shops/sellers who want physical crate labels that stay in sync 
 - **Currency aware** — the price on labels uses the symbol for your configured currency (¥, €, £, $ …)
 - **Print queue** — bulk-select records from your collection, queue them with per-item price/notes overrides, and export the whole batch as one PDF
 - **Search & browse** — searchable, paginated collection table
+- **Sold / removed** — records you sell or remove on Discogs drop out of the collection after a Full Sync and are listed separately with the price they were last labelled at (print history is kept; a record you re-add comes back automatically)
 
 ---
 
@@ -80,11 +81,12 @@ Open [http://localhost:5000](http://localhost:5000)
 
 | Action | How |
 |--------|-----|
-| **Full sync** | Dashboard → "Full Sync". Fetches all releases. |
-| **Incremental sync** | Dashboard → "Sync New". Only fetches releases added since last sync. |
+| **Full sync** | Dashboard → "Full Sync". Fetches all releases, picks up edits (e.g. grades), and moves records no longer in your Discogs collection to Sold / Removed. |
+| **Incremental sync** | Dashboard → "Sync New". Only fetches releases added since last sync — it can't see sales or edits, so run a Full Sync now and then. |
 | **Refresh pricing** | "Refresh Pricing" (whole collection) or "refresh" on a single release page. |
-| **Change currency** | Dashboard → Settings → Currency dropdown. Then run "Refresh Pricing" so cached prices are re-fetched in the new currency. |
+| **Change currency** | Dashboard → Settings → Currency dropdown. Then run "Refresh Pricing" — prices cached in the old currency count as out of date and are re-fetched (they aren't used to pre-fill label prices meanwhile). |
 | **Browse collection** | `/collection` — searchable, paginated table. |
+| **Sold / removed** | `/sold` — records a Full Sync no longer found on Discogs, with their last label price and dates. |
 | **Print a label** | Open a release → Label Editor, or click "Print" from the collection table for the quick modal. |
 | **Manage templates** | `/templates` — create/edit layouts, set a default. |
 | **Print queue** | Add records from the collection or a release page, then export the whole queue as one PDF from `/queue`. |
@@ -93,9 +95,9 @@ Open [http://localhost:5000](http://localhost:5000)
 
 Discogs allows **60 authenticated requests/minute**. The sync adds a 1.1s delay between API calls to stay safely under this.
 
-- A **500-record collection** takes ~6 minutes for a full sync
-- Pricing refresh for 500 records takes ~10 minutes (runs in background)
-- Subsequent **incremental syncs** are fast (only new records)
+- A **full sync** fetches 100 records per request — about 15 seconds for 900 records
+- **Pricing refresh** needs one request per release — about 10 minutes per 500 records (runs in the background; the app stays usable)
+- **Incremental syncs** are faster still (only new records)
 
 ### Pricing cache
 
@@ -131,7 +133,7 @@ discogs-label-project/
 
 | Table | Purpose |
 |-------|---------|
-| `releases` | Your full collection — title, artist, genre, format, etc. |
+| `releases` | Your full collection — title, artist, genre, format, etc. (`removed_at` set = sold / removed) |
 | `pricing_cache` | Market pricing with TTL timestamps |
 | `sync_log` | History of every sync run |
 | `label_templates` | Saved label templates (field toggles + dimensions) |

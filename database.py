@@ -48,11 +48,31 @@ def _migrate(conn: sqlite3.Connection) -> None:
     for table, column, ddl in [
         ("releases",    "media_condition", "ALTER TABLE releases ADD COLUMN media_condition TEXT"),
         ("print_queue", "media_condition", "ALTER TABLE print_queue ADD COLUMN media_condition TEXT"),
+        ("releases",    "removed_at",      "ALTER TABLE releases ADD COLUMN removed_at TEXT"),
     ]:
         cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
         if column not in cols:
             conn.execute(ddl)
             print(f"[DB] Migrated: added {table}.{column}")
+    # Created here, not in schema.sql: on an existing database schema.sql runs
+    # before the column above exists, and the index would fail.
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_releases_removed ON releases(removed_at)")
+
+
+def close_interrupted_jobs(conn: sqlite3.Connection) -> int:
+    """
+    Mark sync/pricing runs left as 'running' by a previous app process as
+    errors. Jobs run in-process, so at startup nothing can still be running.
+    """
+    cur = conn.execute("""
+        UPDATE sync_log
+        SET status = 'error',
+            error_message = 'Interrupted — the app stopped before this job finished',
+            completed_at = datetime('now')
+        WHERE status = 'running'
+    """)
+    conn.commit()
+    return cur.rowcount
 
 
 # ── App settings ──────────────────────────────────────────────────────────────
@@ -117,24 +137,53 @@ def upsert_release(conn: sqlite3.Connection, release: dict) -> None:
             date_added     = excluded.date_added,
             rating         = excluded.rating,
             media_condition = excluded.media_condition,
+            removed_at     = NULL,          -- back in the collection
             updated_at     = datetime('now')
     """, release)
+
+
+def mark_removed_releases(conn: sqlite3.Connection, seen_ids: set[int]) -> int:
+    """
+    After a complete full sync, flag releases no longer in the Discogs
+    collection (sold, traded, deleted). Soft delete: the row and its print
+    history stay, so the Sold / Removed view can show what it was labelled at.
+    Returns how many were newly flagged.
+    """
+    if not seen_ids:
+        return 0  # never wipe the whole collection on an empty/odd response
+    conn.execute("CREATE TEMP TABLE IF NOT EXISTS _seen (id INTEGER PRIMARY KEY)")
+    conn.execute("DELETE FROM _seen")
+    conn.executemany("INSERT OR IGNORE INTO _seen (id) VALUES (?)", [(i,) for i in seen_ids])
+    cur = conn.execute("""
+        UPDATE releases SET removed_at = datetime('now')
+        WHERE removed_at IS NULL AND id NOT IN (SELECT id FROM _seen)
+    """)
+    conn.execute("DELETE FROM _seen")
+    conn.commit()
+    return cur.rowcount
 
 
 def get_releases(conn: sqlite3.Connection,
                  search: str = "",
                  page: int = 1,
-                 per_page: int = 50) -> dict:
-    """Return a paginated, optionally filtered list of releases with pricing."""
+                 per_page: int = 50,
+                 removed: bool = False) -> dict:
+    """
+    Return a paginated, optionally filtered list of releases with pricing.
+    removed=False → releases currently in the collection (newest added first);
+    removed=True  → sold/removed releases (most recently removed first), each
+    with its most recent printed label price.
+    """
     offset = (page - 1) * per_page
 
+    clauses = ["r.removed_at IS NOT NULL" if removed else "r.removed_at IS NULL"]
+    params: list = []
     if search:
         like = f"%{search}%"
-        where = "WHERE r.title LIKE ? OR r.artist LIKE ? OR r.genres LIKE ?"
-        params = [like, like, like]
-    else:
-        where = ""
-        params = []
+        clauses.append("(r.title LIKE ? OR r.artist LIKE ? OR r.genres LIKE ?)")
+        params += [like, like, like]
+    where = "WHERE " + " AND ".join(clauses)
+    order = "r.removed_at DESC, r.date_added DESC" if removed else "r.date_added DESC"
 
     count_row = conn.execute(
         f"SELECT COUNT(*) as total FROM releases r {where}", params
@@ -147,11 +196,20 @@ def get_releases(conn: sqlite3.Connection,
             p.lowest_price,
             p.num_for_sale,
             p.currency,
-            p.fetched_at AS price_fetched_at
+            p.fetched_at AS price_fetched_at,
+            lp.user_price AS last_label_price,
+            lp.printed_at AS last_printed_at
         FROM releases r
         LEFT JOIN pricing_cache p ON p.release_id = r.id
+        LEFT JOIN (
+            -- Most recent printed label per release
+            SELECT release_id, user_price, printed_at,
+                   ROW_NUMBER() OVER (PARTITION BY release_id
+                                      ORDER BY printed_at DESC, id DESC) AS rn
+            FROM print_queue WHERE status = 'printed'
+        ) lp ON lp.release_id = r.id AND lp.rn = 1
         {where}
-        ORDER BY r.date_added DESC
+        ORDER BY {order}
         LIMIT ? OFFSET ?
     """, params + [per_page, offset]).fetchall()
 
@@ -190,12 +248,16 @@ def get_collection_stats(conn: sqlite3.Connection) -> dict:
             COUNT(*)                                  AS total_records,
             COUNT(DISTINCT artist)                    AS total_artists,
             COUNT(p.release_id)                       AS records_with_pricing,
-            MIN(r.year)                               AS earliest_year,
+            MIN(NULLIF(r.year, 0))                    AS earliest_year,
             MAX(r.year)                               AS latest_year
         FROM releases r
         LEFT JOIN pricing_cache p ON p.release_id = r.id
+        WHERE r.removed_at IS NULL
     """).fetchone()
-    return dict(stats) if stats else {}
+    result = dict(stats) if stats else {}
+    result["removed_records"] = conn.execute(
+        "SELECT COUNT(*) FROM releases WHERE removed_at IS NOT NULL").fetchone()[0]
+    return result
 
 
 # ── Pricing cache queries ─────────────────────────────────────────────────────
@@ -213,19 +275,24 @@ def upsert_pricing(conn: sqlite3.Connection, pricing: dict) -> None:
     """, pricing)
 
 
-def get_stale_release_ids(conn: sqlite3.Connection, ttl_hours: int) -> list[int]:
+def get_stale_release_ids(conn: sqlite3.Connection, ttl_hours: int,
+                          currency: str) -> list[int]:
     """
-    Return IDs of releases whose pricing is missing or older than ttl_hours.
-    Used to decide which records need a pricing refresh.
+    Return IDs of in-collection releases whose pricing is missing, older than
+    ttl_hours, or cached in a different currency (the user switched currency —
+    an AUD figure must not pre-fill as a ¥ price). Sold/removed releases are
+    skipped: no point spending API calls on them.
     """
     rows = conn.execute("""
         SELECT r.id
         FROM releases r
         LEFT JOIN pricing_cache p ON p.release_id = r.id
-        WHERE p.release_id IS NULL
-           OR p.fetched_at < datetime('now', ? || ' hours')
+        WHERE r.removed_at IS NULL
+          AND (p.release_id IS NULL
+               OR p.fetched_at < datetime('now', ? || ' hours')
+               OR p.currency IS NOT ?)
         ORDER BY p.fetched_at ASC
-    """, (f"-{ttl_hours}",)).fetchall()
+    """, (f"-{ttl_hours}", currency)).fetchall()
     return [r["id"] for r in rows]
 
 

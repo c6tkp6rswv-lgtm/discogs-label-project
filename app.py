@@ -4,6 +4,7 @@ app.py — Flask web application.
 Routes:
   GET  /                      Dashboard (stats, sync controls)
   GET  /collection             Browse collection (with search + pagination)
+  GET  /sold                   Sold / removed releases (gone from Discogs)
   GET  /release/<id>           Single release detail + pricing
 
 API (JSON):
@@ -17,11 +18,13 @@ API (JSON):
 import json
 import threading
 from datetime import date
+from urllib.parse import quote
 from flask import Flask, render_template, request, jsonify, abort, Response
 
 from config import Config
 from database import (
     init_db,
+    close_interrupted_jobs,
     get_connection,
     get_setting,
     set_setting,
@@ -111,6 +114,26 @@ def _run_job(job_fn):
         job_state["running"] = False
 
 
+def _with_suggested_price(release: dict) -> dict:
+    """
+    Pre-fill suggestion for the label price: the cached lowest ask, but only
+    if it was fetched in the currency currently selected — an AUD figure must
+    not pre-fill as a ¥ price after a currency switch.
+    """
+    release["suggested_price"] = (
+        whole_price(release.get("lowest_price"))
+        if release.get("currency") == Config.CURRENCY else None
+    )
+    return release
+
+
+def _list_args():
+    search   = request.args.get("q", "")
+    page     = max(request.args.get("page", 1, type=int) or 1, 1)
+    per_page = min(max(request.args.get("per_page", 50, type=int) or 50, 1), 200)
+    return search, page, per_page
+
+
 # ── Page routes ───────────────────────────────────────────────────────────────
 
 @app.route("/")
@@ -133,10 +156,7 @@ def dashboard():
 
 @app.route("/collection")
 def collection_page():
-    search   = request.args.get("q", "")
-    page     = max(request.args.get("page", 1, type=int) or 1, 1)
-    per_page = min(max(request.args.get("per_page", 50, type=int) or 50, 1), 200)
-
+    search, page, per_page = _list_args()
     conn = get_connection()
     try:
         result = get_releases(conn, search=search, page=page, per_page=per_page)
@@ -144,6 +164,20 @@ def collection_page():
         conn.close()
 
     return render_template("index.html", collection=result, search=search, page="collection")
+
+
+@app.route("/sold")
+def sold_page():
+    """Releases a full sync no longer found on Discogs — sold, traded or deleted."""
+    search, page, per_page = _list_args()
+    conn = get_connection()
+    try:
+        result = get_releases(conn, search=search, page=page, per_page=per_page,
+                              removed=True)
+    finally:
+        conn.close()
+
+    return render_template("index.html", collection=result, search=search, page="sold")
 
 
 @app.route("/release/<int:release_id>")
@@ -158,7 +192,8 @@ def release_detail(release_id: int):
     if not release:
         abort(404)
 
-    return render_template("index.html", release=release, templates=templates, page="release")
+    return render_template("index.html", release=_with_suggested_price(release),
+                           templates=templates, page="release")
 
 
 # ── JSON API ──────────────────────────────────────────────────────────────────
@@ -251,13 +286,13 @@ def api_sync_status():
 
 @app.route("/api/collection")
 def api_collection():
-    search   = request.args.get("q", "")
-    page     = max(request.args.get("page", 1, type=int) or 1, 1)
-    per_page = min(max(request.args.get("per_page", 50, type=int) or 50, 1), 200)
+    search, page, per_page = _list_args()
+    removed = request.args.get("removed", "").lower() in ("1", "true", "yes")
 
     conn = get_connection()
     try:
-        result = get_releases(conn, search=search, page=page, per_page=per_page)
+        result = get_releases(conn, search=search, page=page, per_page=per_page,
+                              removed=removed)
     finally:
         conn.close()
 
@@ -274,7 +309,7 @@ def api_release_detail(release_id: int):
         conn.close()
     if not release:
         abort(404)
-    return jsonify(dict(release))
+    return jsonify(_with_suggested_price(dict(release)))
 
 
 @app.route("/api/release/<int:release_id>/pricing/refresh", methods=["POST"])
@@ -598,12 +633,17 @@ def api_export_single_label():
     }
 
     pdf_bytes = render_labels_pdf([item])
-    safe = "".join(c for c in (release["title"] or "")[:50]
-                   if c.isalnum() or c in " -_").strip().replace(" ", "_")
+    # HTTP headers are Latin-1 only: a Japanese title here used to abort the
+    # download. Send an ASCII fallback plus the real name as RFC 5987 UTF-8.
+    name = "".join(c for c in (release["title"] or "")[:50]
+                   if c.isalnum() or c in " -_").strip().replace(" ", "_") or str(release_id)
+    ascii_name = name.encode("ascii", "ignore").decode().strip("_") or str(release_id)
     return Response(
         pdf_bytes,
         mimetype="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename={safe or release_id}.pdf"},
+        headers={"Content-Disposition":
+                 f'attachment; filename="{ascii_name}.pdf"; '
+                 f"filename*=UTF-8''{quote(name)}.pdf"},
     )
 
 
@@ -671,6 +711,9 @@ if __name__ == "__main__":
     conn = get_connection()
     try:
         seed_default_template(conn)
+        interrupted = close_interrupted_jobs(conn)
+        if interrupted:
+            print(f"[DB] Closed {interrupted} job(s) left 'running' by a previous run")
         # A currency chosen from the dashboard overrides the .env default
         saved_currency = get_setting(conn, "currency")
         if saved_currency in Config.CURRENCY_SYMBOLS:

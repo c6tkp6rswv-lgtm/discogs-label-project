@@ -18,6 +18,7 @@ from config import Config
 from database import (
     get_connection,
     upsert_release,
+    mark_removed_releases,
     get_most_recent_date_added,
     get_last_sync,
     start_sync_log,
@@ -62,9 +63,19 @@ def _get(url: str, params: dict = None, retries: int = 3) -> dict:
                 time.sleep(wait)
                 continue
 
-            # Non-retryable error
+            # Non-retryable (401 bad token, 404 unknown user, …): retrying
+            # can't help, so fail now with a readable reason.
+            if response.status_code in (401, 403):
+                raise RuntimeError(
+                    f"Discogs rejected the request ({response.status_code}) — "
+                    "check DISCOGS_USER_TOKEN in .env")
+            if response.status_code == 404:
+                raise RuntimeError(
+                    "Discogs returned 404 — check DISCOGS_USERNAME in .env")
             response.raise_for_status()
 
+        except requests.HTTPError:
+            raise
         except requests.RequestException as e:
             if attempt == retries - 1:
                 raise
@@ -161,18 +172,27 @@ class CollectionSync:
 
         try:
             synced = self._fetch_pages(conn, log_id, since_date=None)
+            # Anything not seen has left the collection on Discogs (sold,
+            # traded, deleted) — flag it, but only if every page came back.
+            # A release wrongly flagged is restored by the next sync's upsert.
+            removed = (mark_removed_releases(conn, synced["seen_ids"])
+                       if synced["reached_end"] else 0)
             update_sync_log(conn, log_id, synced["synced"], synced["total"], "complete")
             done_msg = "Full sync complete"
             if synced.get("skipped"):
                 done_msg += f" ({synced['skipped']} bad record(s) skipped)"
+            if removed:
+                done_msg += f" · {removed} moved to Sold / Removed"
             # Collections with duplicate copies store one row per unique
             # release — surface that so the count difference isn't a mystery.
-            unique = conn.execute("SELECT COUNT(*) AS c FROM releases").fetchone()["c"]
+            unique = conn.execute(
+                "SELECT COUNT(*) AS c FROM releases WHERE removed_at IS NULL").fetchone()["c"]
             if unique < synced["synced"]:
                 done_msg += (f" — {synced['synced']} items map to {unique} unique "
                              f"releases (duplicate copies share one entry)")
             self._report(synced["synced"], synced["total"], done_msg)
-            print(f"[SYNC] Full sync complete — {synced['synced']}/{synced['total']} records")
+            print(f"[SYNC] Full sync complete — {synced['synced']}/{synced['total']} records, "
+                  f"{removed} newly marked removed")
             return {"synced": synced["synced"], "total": synced["total"], "log_id": log_id}
 
         except Exception as e:
@@ -237,7 +257,9 @@ class CollectionSync:
         total_items = 0
         synced = 0
         skipped = 0
+        seen_ids: set[int] = set()   # every release id on Discogs (full sync)
         stop_early = False
+        reached_end = False          # True only if the last page was fetched
 
         while True:
             params = {
@@ -258,6 +280,7 @@ class CollectionSync:
 
             items = data.get("releases", [])
             if not items:
+                reached_end = page >= total_pages
                 break
 
             for item in items:
@@ -267,6 +290,13 @@ class CollectionSync:
                 if since_date and date_added <= since_date:
                     stop_early = True
                     break
+
+                # Record the id before parsing: a malformed record that gets
+                # skipped below is still in the collection and must not be
+                # flagged as removed.
+                rid = (item.get("basic_information") or {}).get("id") or item.get("id")
+                if rid:
+                    seen_ids.add(rid)
 
                 # One malformed record must not abort the remaining thousands —
                 # log it, skip it, keep going.
@@ -287,11 +317,14 @@ class CollectionSync:
             # Polite rate-limit delay between pages
             time.sleep(Config.RATE_LIMIT_DELAY)
 
-            if stop_early or page >= total_pages:
+            if page >= total_pages:
+                reached_end = True
+            if stop_early or reached_end:
                 break
 
             page += 1
 
         if skipped:
             print(f"[SYNC] {skipped} record(s) skipped due to bad data — see log above")
-        return {"synced": synced, "total": total_items, "skipped": skipped}
+        return {"synced": synced, "total": total_items, "skipped": skipped,
+                "seen_ids": seen_ids, "reached_end": reached_end}

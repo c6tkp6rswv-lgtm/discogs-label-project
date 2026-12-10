@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS print_queue (
     template_id     INTEGER,
     user_notes      TEXT,                   -- Notes to print on this label
     media_condition TEXT,                   -- Grade for this label; NULL = use release's grade, '' = none
+    currency        TEXT,                   -- Currency the price was set in (e.g. 'AUD'); NULL = unknown (older rows)
     status          TEXT DEFAULT 'pending', -- 'pending' | 'printed' | 'cancelled'
     created_at      TEXT DEFAULT (datetime('now')),
     printed_at      TEXT,

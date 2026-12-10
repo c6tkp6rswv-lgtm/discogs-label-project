@@ -16,6 +16,7 @@ from typing import Callable
 
 from config import Config
 from database import (
+    clean_artist_name,
     get_connection,
     upsert_release,
     mark_removed_releases,
@@ -106,7 +107,8 @@ def _parse_release(item: dict) -> dict:
 
     # Artist: join multiple artists with comma
     artists = info.get("artists", [])
-    artist = ", ".join(a.get("name", "").strip() for a in artists) if artists else None
+    artist = (", ".join(clean_artist_name(a.get("name", "").strip()) for a in artists)
+              if artists else None)
 
     # Formats: flatten to human string e.g. "Vinyl, LP, Album"
     formats_raw = info.get("formats", [])

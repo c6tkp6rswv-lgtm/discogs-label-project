@@ -17,7 +17,7 @@ API (JSON):
 
 import json
 import threading
-from datetime import date
+from datetime import date, datetime, timezone
 from urllib.parse import quote
 from flask import Flask, render_template, request, jsonify, abort, Response
 
@@ -30,7 +30,7 @@ from database import (
     set_setting,
     get_releases,
     get_release_by_id,
-    get_collection_stats,
+    get_dashboard,
     get_last_sync,
     upsert_pricing,
     # Phase 2 — templates
@@ -64,6 +64,64 @@ app.jinja_env.filters["label_price"] = format_price   # '$13' — same text the 
 app.jinja_env.filters["whole_price"] = whole_price    # 13 — for pre-filling price inputs
 
 
+@app.template_filter("short_format")
+def short_format(formats: str | None) -> str:
+    """'Vinyl, LP, Album, Reissue' → 'LP · Reissue': the size, then the one
+    descriptor that tells copies apart. The full string goes in a tooltip."""
+    if not formats:
+        return "—"
+    tokens = [t.strip() for t in formats.split(",") if t.strip()]
+    media, rest = tokens[0], tokens[1:]
+    size = next((t for t in rest if t in ("LP", '12"', '10"', '7"')), None)
+    size = size or (media if media != "Vinyl" else "Vinyl")
+    for desc in ("Unofficial Release", "Picture Disc", "Deluxe Edition",
+                 "Limited Edition", "Reissue", "Compilation", "EP", "Single",
+                 "Album", "Promo", "45 RPM", "33 ⅓ RPM", "78 RPM"):
+        if desc in rest:
+            desc = {"Unofficial Release": "Unofficial", "33 ⅓ RPM": "33⅓ RPM"}.get(desc, desc)
+            return f"{size} · {desc}".replace('"', "″")
+    return size.replace('"', "″")
+
+
+@app.template_filter("first_genre")
+def first_genre(genres_json: str | None) -> str:
+    try:
+        genres = json.loads(genres_json or "[]")
+    except ValueError:
+        return ""
+    return genres[0] if genres else ""
+
+
+def _parse_when(value) -> datetime | None:
+    """SQLite 'YYYY-MM-DD HH:MM:SS' (UTC) or Discogs ISO 8601 → local datetime."""
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone()
+
+
+@app.template_filter("when")
+def when(value, with_time: bool = False) -> str:
+    """'today at 12:24' · 'yesterday' · '22 Aug' · '22 Aug 2025'."""
+    dt = _parse_when(value)
+    if not dt:
+        return ""
+    today = datetime.now().astimezone().date()
+    days = (today - dt.date()).days
+    clock = dt.strftime("%H:%M")
+    if days == 0:
+        return f"today at {clock}" if with_time else "today"
+    if days == 1:
+        return f"yesterday at {clock}" if with_time else "yesterday"
+    day = f"{dt.day} {dt.strftime('%b')}"
+    return day if dt.year == today.year else f"{day} {dt.year}"
+
+
 @app.context_processor
 def inject_queue_stats():
     """Make queue_stats + currency available in every template."""
@@ -78,6 +136,11 @@ def inject_queue_stats():
         "currency": Config.CURRENCY,
         "currency_symbols": Config.CURRENCY_SYMBOLS,
         "currency_options": sorted(Config.CURRENCY_SYMBOLS),
+        # "Data provided by Discogs" credit links here unless a page has a
+        # more specific discogs.com page (a release) — Discogs API terms.
+        "discogs_collection_url":
+            f"https://www.discogs.com/user/{quote(Config.DISCOGS_USERNAME)}/collection"
+            if Config.DISCOGS_USERNAME else "https://www.discogs.com",
     }
 
 
@@ -116,19 +179,25 @@ def _run_job(job_fn):
 
 def _with_suggested_price(release: dict) -> dict:
     """
-    Pre-fill suggestion for the label price: the cached lowest ask, but only
-    if it was fetched in the currency currently selected — an AUD figure must
-    not pre-fill as a ¥ price after a currency switch.
+    Pre-fill suggestion for the label price. A relabel starts from the price
+    last printed; otherwise the cached lowest ask. Either only if it is in the
+    currency currently selected — an AUD figure must not pre-fill as a ¥ price
+    after a currency switch.
     """
-    release["suggested_price"] = (
-        whole_price(release.get("lowest_price"))
-        if release.get("currency") == Config.CURRENCY else None
-    )
+    suggested, source = None, None
+    if (release.get("last_label_price") is not None
+            and release.get("last_label_currency") == Config.CURRENCY):
+        suggested, source = whole_price(release["last_label_price"]), "label"
+    elif release.get("currency") == Config.CURRENCY:
+        suggested = whole_price(release.get("lowest_price"))
+        source = "market" if suggested is not None else None
+    release["suggested_price"] = suggested
+    release["suggested_from"] = source
     return release
 
 
 def _list_args():
-    search   = request.args.get("q", "")
+    search   = request.args.get("q", "").strip()
     page     = max(request.args.get("page", 1, type=int) or 1, 1)
     per_page = min(max(request.args.get("per_page", 50, type=int) or 50, 1), 200)
     return search, page, per_page
@@ -140,17 +209,31 @@ def _list_args():
 def dashboard():
     conn = get_connection()
     try:
-        stats     = get_collection_stats(conn)
-        last_sync = get_last_sync(conn)
+        dash         = get_dashboard(conn)
+        last_full    = get_last_sync(conn, "full")
+        last_pricing = get_last_sync(conn, "pricing")
     finally:
         conn.close()
 
-    config_errors = Config.validate()
+    # How long the last full sync took, to set expectations on the button.
+    full_secs = None
+    if last_full and last_full.get("started_at") and last_full.get("completed_at"):
+        try:
+            full_secs = max(1, round((
+                datetime.fromisoformat(last_full["completed_at"]) -
+                datetime.fromisoformat(last_full["started_at"])).total_seconds()))
+        except ValueError:
+            pass
+
     return render_template(
         "index.html",
-        stats=stats,
-        last_sync=last_sync,
-        config_errors=config_errors,
+        page="dashboard",
+        full_secs=full_secs,
+        dash=dash,
+        last_full=last_full,
+        last_pricing=last_pricing,
+        price_ttl=Config.PRICING_CACHE_TTL,
+        config_errors=Config.validate(),
     )
 
 
@@ -159,11 +242,15 @@ def collection_page():
     search, page, per_page = _list_args()
     conn = get_connection()
     try:
-        result = get_releases(conn, search=search, page=page, per_page=per_page)
+        result = get_releases(conn, search=search, page=page, per_page=per_page,
+                              label_filter=request.args.get("filter", "all"),
+                              sort=request.args.get("sort", "added"))
+        last_pricing = get_last_sync(conn, "pricing")
     finally:
         conn.close()
 
-    return render_template("index.html", collection=result, search=search, page="collection")
+    return render_template("index.html", collection=result, search=search,
+                           last_pricing=last_pricing, page="collection")
 
 
 @app.route("/sold")
@@ -292,7 +379,9 @@ def api_collection():
     conn = get_connection()
     try:
         result = get_releases(conn, search=search, page=page, per_page=per_page,
-                              removed=removed)
+                              removed=removed,
+                              label_filter=request.args.get("filter", "all"),
+                              sort=request.args.get("sort", "added"))
     finally:
         conn.close()
 

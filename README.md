@@ -81,15 +81,15 @@ Open [http://localhost:5000](http://localhost:5000)
 
 | Action | How |
 |--------|-----|
-| **Full sync** | Dashboard → "Full Sync". Fetches all releases, picks up edits (e.g. grades), and moves records no longer in your Discogs collection to Sold / Removed. |
-| **Incremental sync** | Dashboard → "Sync New". Only fetches releases added since last sync — it can't see sales or edits, so run a Full Sync now and then. |
-| **Refresh pricing** | "Refresh Pricing" (whole collection) or "refresh" on a single release page. |
-| **Change currency** | Dashboard → Settings → Currency dropdown. Then run "Refresh Pricing" — prices cached in the old currency count as out of date and are re-fetched (they aren't used to pre-fill label prices meanwhile). |
-| **Browse collection** | `/collection` — searchable, paginated table. |
+| **Full sync** | Dashboard → "Full sync". Fetches all releases, picks up edits (e.g. grades), and moves records no longer in your Discogs collection to Sold / Removed. |
+| **Incremental sync** | Dashboard → "Sync new records". Only fetches releases added since last sync — it can't see sales or edits, so run a Full Sync now and then. |
+| **Refresh pricing** | Dashboard → "Refresh prices" (anything older than the cache TTL) or "Reprice everything"; "Refresh" on a single release page. |
+| **Change currency** | Dashboard → Currency dropdown (top right). Then run "Refresh prices" — prices cached in the old currency count as out of date and are re-fetched (they aren't used to pre-fill label prices meanwhile). |
+| **Browse collection** | `/collection` — search by title, artist, label or catalogue number; filter to Never labelled / Labelled; sort by date added, artist, title, year or market price. |
 | **Sold / removed** | `/sold` — records a Full Sync no longer found on Discogs, with their last label price and dates. |
-| **Print a label** | Open a release → Label Editor, or click "Print" from the collection table for the quick modal. |
+| **Print a label** | "Label" on any record (dashboard or collection) opens the quick editor; or open the release page. Records already labelled show "Labelled" — click it to print a new label, pre-filled with the last price you printed. |
 | **Manage templates** | `/templates` — create/edit layouts, set a default. |
-| **Print queue** | Add records from the collection or a release page, then export the whole queue as one PDF from `/queue`. |
+| **Print queue** | Add records from the label editor, or tick several in the collection and use "Add to queue", then export the whole queue as one PDF from `/queue`. |
 
 ### Rate limits & timing
 

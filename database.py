@@ -6,8 +6,9 @@ connection across multiple operations (useful for batch inserts).
 """
 
 import json
-import sqlite3
 import os
+import re
+import sqlite3
 from pathlib import Path
 from config import Config
 
@@ -49,14 +50,37 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("releases",    "media_condition", "ALTER TABLE releases ADD COLUMN media_condition TEXT"),
         ("print_queue", "media_condition", "ALTER TABLE print_queue ADD COLUMN media_condition TEXT"),
         ("releases",    "removed_at",      "ALTER TABLE releases ADD COLUMN removed_at TEXT"),
+        ("print_queue", "currency",        "ALTER TABLE print_queue ADD COLUMN currency TEXT"),
     ]:
         cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
         if column not in cols:
             conn.execute(ddl)
             print(f"[DB] Migrated: added {table}.{column}")
+            if (table, column) == ("print_queue", "currency"):
+                # Labels printed before this column existed were priced in the
+                # .env currency — the dashboard currency picker came later.
+                conn.execute("UPDATE print_queue SET currency = ?",
+                             (os.getenv("CURRENCY", "AUD").upper(),))
     # Created here, not in schema.sql: on an existing database schema.sql runs
     # before the column above exists, and the index would fail.
     conn.execute("CREATE INDEX IF NOT EXISTS idx_releases_removed ON releases(removed_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_queue_release ON print_queue(release_id, status)")
+
+    # Discogs suffixes duplicate artist names with a number — "Blood Orange (2)".
+    # Sync now strips it; tidy rows stored before that (idempotent, cheap).
+    for row in conn.execute(
+            "SELECT id, artist FROM releases WHERE artist LIKE '%(%)%'").fetchall():
+        cleaned = clean_artist_name(row["artist"])
+        if cleaned != row["artist"]:
+            conn.execute("UPDATE releases SET artist = ? WHERE id = ?", (cleaned, row["id"]))
+
+
+_DISAMBIGUATION = re.compile(r"\s+\(\d+\)(?=,|$)")
+
+
+def clean_artist_name(name: str | None) -> str | None:
+    """'Blood Orange (2)' → 'Blood Orange'; also inside 'A (2), B (3)' lists."""
+    return _DISAMBIGUATION.sub("", name).strip() if name else name
 
 
 def close_interrupted_jobs(conn: sqlite3.Connection) -> int:
@@ -163,16 +187,34 @@ def mark_removed_releases(conn: sqlite3.Connection, seen_ids: set[int]) -> int:
     return cur.rowcount
 
 
+# A release counts as labelled once a label for it has been printed.
+_LABELLED_SQL = ("EXISTS (SELECT 1 FROM print_queue q "
+                 "WHERE q.release_id = r.id AND q.status = 'printed')")
+
+SORTS = {
+    "added":  "r.date_added DESC",
+    "artist": "r.artist COLLATE NOCASE ASC, r.year ASC",
+    "title":  "r.title COLLATE NOCASE ASC",
+    "year":   "CASE WHEN r.year > 0 THEN 0 ELSE 1 END, r.year DESC",
+    "price":  "CASE WHEN p.lowest_price IS NULL THEN 1 ELSE 0 END, p.lowest_price DESC",
+}
+LABEL_FILTERS = ("all", "unlabelled", "labelled")
+
+
 def get_releases(conn: sqlite3.Connection,
                  search: str = "",
                  page: int = 1,
                  per_page: int = 50,
-                 removed: bool = False) -> dict:
+                 removed: bool = False,
+                 label_filter: str = "all",
+                 sort: str = "added") -> dict:
     """
     Return a paginated, optionally filtered list of releases with pricing.
-    removed=False → releases currently in the collection (newest added first);
+    removed=False → releases currently in the collection;
     removed=True  → sold/removed releases (most recently removed first), each
     with its most recent printed label price.
+    label_filter narrows to releases with / without a printed label; the
+    result's `counts` gives all three tab totals for the current search.
     """
     offset = (page - 1) * per_page
 
@@ -180,35 +222,54 @@ def get_releases(conn: sqlite3.Connection,
     params: list = []
     if search:
         like = f"%{search}%"
-        clauses.append("(r.title LIKE ? OR r.artist LIKE ? OR r.genres LIKE ?)")
-        params += [like, like, like]
-    where = "WHERE " + " AND ".join(clauses)
-    order = "r.removed_at DESC, r.date_added DESC" if removed else "r.date_added DESC"
+        clauses.append("(r.title LIKE ? OR r.artist LIKE ? OR r.genres LIKE ?"
+                       " OR r.label LIKE ? OR r.catalog_number LIKE ?)")
+        params += [like] * 5
+    base_where = " AND ".join(clauses)
 
-    count_row = conn.execute(
-        f"SELECT COUNT(*) as total FROM releases r {where}", params
-    ).fetchone()
-    total = count_row["total"]
+    counts_row = conn.execute(f"""
+        SELECT COUNT(*) AS all_count,
+               SUM(CASE WHEN {_LABELLED_SQL} THEN 1 ELSE 0 END) AS labelled
+        FROM releases r WHERE {base_where}
+    """, params).fetchone()
+    counts = {"all": counts_row["all_count"], "labelled": counts_row["labelled"] or 0}
+    counts["unlabelled"] = counts["all"] - counts["labelled"]
+
+    if label_filter not in LABEL_FILTERS:
+        label_filter = "all"
+    where = base_where
+    if label_filter == "labelled":
+        where += f" AND {_LABELLED_SQL}"
+    elif label_filter == "unlabelled":
+        where += f" AND NOT {_LABELLED_SQL}"
+    total = counts[label_filter]
+
+    if removed:
+        order = "r.removed_at DESC, r.date_added DESC"
+    else:
+        order = SORTS.get(sort, SORTS["added"])
 
     rows = conn.execute(f"""
         SELECT
             r.*,
+            {_LABELLED_SQL} AS labelled,
             p.lowest_price,
             p.num_for_sale,
             p.currency,
             p.fetched_at AS price_fetched_at,
             lp.user_price AS last_label_price,
+            lp.currency   AS last_label_currency,
             lp.printed_at AS last_printed_at
         FROM releases r
         LEFT JOIN pricing_cache p ON p.release_id = r.id
         LEFT JOIN (
             -- Most recent printed label per release
-            SELECT release_id, user_price, printed_at,
+            SELECT release_id, user_price, currency, printed_at,
                    ROW_NUMBER() OVER (PARTITION BY release_id
                                       ORDER BY printed_at DESC, id DESC) AS rn
             FROM print_queue WHERE status = 'printed'
         ) lp ON lp.release_id = r.id AND lp.rn = 1
-        {where}
+        WHERE {where}
         ORDER BY {order}
         LIMIT ? OFFSET ?
     """, params + [per_page, offset]).fetchall()
@@ -216,16 +277,26 @@ def get_releases(conn: sqlite3.Connection,
     return {
         "releases": [dict(r) for r in rows],
         "total":    total,
+        "counts":   counts,
         "page":     page,
         "per_page": per_page,
         "pages":    max(1, -(-total // per_page)),  # ceiling division
+        "filter":   label_filter,
+        "sort":     sort if sort in SORTS else "added",
     }
 
 
 def get_release_by_id(conn: sqlite3.Connection, release_id: int) -> dict | None:
-    """Fetch a single release with its cached pricing."""
+    """Fetch a single release with its cached pricing and last printed label."""
     row = conn.execute("""
-        SELECT r.*, p.lowest_price, p.num_for_sale, p.currency, p.fetched_at
+        SELECT r.*, p.lowest_price, p.num_for_sale, p.currency, p.fetched_at,
+               p.fetched_at AS price_fetched_at,
+               (SELECT user_price FROM print_queue
+                 WHERE release_id = r.id AND status = 'printed'
+                 ORDER BY printed_at DESC, id DESC LIMIT 1) AS last_label_price,
+               (SELECT currency FROM print_queue
+                 WHERE release_id = r.id AND status = 'printed'
+                 ORDER BY printed_at DESC, id DESC LIMIT 1) AS last_label_currency
         FROM releases r
         LEFT JOIN pricing_cache p ON p.release_id = r.id
         WHERE r.id = ?
@@ -258,6 +329,47 @@ def get_collection_stats(conn: sqlite3.Connection) -> dict:
     result["removed_records"] = conn.execute(
         "SELECT COUNT(*) FROM releases WHERE removed_at IS NOT NULL").fetchone()[0]
     return result
+
+
+def get_dashboard(conn: sqlite3.Connection) -> dict:
+    """Everything the dashboard shows, in-collection releases only."""
+    d = dict(conn.execute(f"""
+        SELECT
+            COUNT(*) AS total_records,
+            COUNT(DISTINCT artist) AS total_artists,
+            SUM(CASE WHEN date_added >= strftime('%Y', 'now') || '-01-01'
+                     THEN 1 ELSE 0 END) AS added_this_year,
+            SUM(CASE WHEN NOT {_LABELLED_SQL} THEN 1 ELSE 0 END) AS never_labelled
+        FROM releases r WHERE r.removed_at IS NULL
+    """).fetchone())
+    for k in ("added_this_year", "never_labelled"):
+        d[k] = d[k] or 0
+
+    top = conn.execute("""
+        SELECT artist, COUNT(*) AS n FROM releases
+        WHERE removed_at IS NULL AND artist IS NOT NULL AND artist <> 'Various'
+        GROUP BY artist ORDER BY n DESC, artist LIMIT 1
+    """).fetchone()
+    d["top_artist"] = dict(top) if top and top["n"] > 1 else None
+
+    d["removed_records"] = conn.execute(
+        "SELECT COUNT(*) FROM releases WHERE removed_at IS NOT NULL").fetchone()[0]
+
+    d["recent"] = [dict(r) for r in conn.execute(f"""
+        SELECT r.id, r.title, r.artist, r.thumb_url, r.date_added,
+               {_LABELLED_SQL} AS labelled
+        FROM releases r WHERE r.removed_at IS NULL
+        ORDER BY r.date_added DESC LIMIT 5
+    """)]
+
+    q = conn.execute("""
+        SELECT COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending,
+               COUNT(CASE WHEN status = 'printed' THEN 1 END) AS printed,
+               MAX(printed_at) AS last_printed_at
+        FROM print_queue
+    """).fetchone()
+    d["queue"] = dict(q)
+    return d
 
 
 # ── Pricing cache queries ─────────────────────────────────────────────────────
@@ -461,9 +573,13 @@ def add_to_queue(conn: sqlite3.Connection, release_id: int,
                  user_price: float | None, template_id: int | None,
                  user_notes: str | None,
                  media_condition: str | None = None) -> int:
+    # Record the currency the price is in, so history still reads right
+    # after the user switches currency (NULL on rows from before this).
     cur = conn.execute(
-        "INSERT INTO print_queue (release_id, user_price, template_id, user_notes, media_condition) VALUES (?, ?, ?, ?, ?)",
-        (release_id, user_price, template_id, user_notes or "", media_condition)
+        "INSERT INTO print_queue (release_id, user_price, template_id, user_notes,"
+        " media_condition, currency) VALUES (?, ?, ?, ?, ?, ?)",
+        (release_id, user_price, template_id, user_notes or "", media_condition,
+         Config.CURRENCY)
     )
     conn.commit()
     return cur.lastrowid

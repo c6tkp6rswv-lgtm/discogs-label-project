@@ -30,6 +30,7 @@
   input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; vertical-align: middle; }
   .mono { font-family: var(--mono); font-weight: 500; }
   .muted { color: var(--muted); }
+  [hidden] { display: none !important; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   /* ── Shell ── */
@@ -182,6 +183,8 @@
   .records th:last-child, .records td:last-child { padding-right: 20px; }
   .records tbody tr:hover > * { background: #fafbfc; }
   .records tbody tr.selected > * { background: var(--accent-soft); }
+  .records tbody tr.previewing > * { background: #fafbfc; }
+  .records tbody tr.previewing > :first-child { box-shadow: inset 3px 0 0 var(--accent); }
   .release-cell { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .release-cell .rec-text { white-space: normal; }
   .release-cell a { color: var(--strong); font-weight: 500; }
@@ -283,13 +286,53 @@
   .template-editor.open { display: block; }
   .stack { display: flex; flex-direction: column; gap: 10px; }
 
-  /* ── Queue ── */
-  .queue-item { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 22px; border-top: 1px solid var(--line-soft); }
-  .queue-item:first-child { border-top: 0; }
-  .qi-info { flex: 1; min-width: 0; }
-  .qi-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .qi-price { font-family: var(--mono); font-weight: 500; font-size: 16px; color: var(--strong); white-space: nowrap; }
-  .qi-price.none { font-family: inherit; font-size: 13px; color: var(--muted); }
+  /* ── Print queue ── */
+  table.records.queue-table { min-width: 520px; table-layout: fixed; }
+  table.records.batch-table { min-width: 560px; }
+  .queue-table tbody th, .queue-table td { vertical-align: top; }
+  .queue-table tbody td { padding-top: 14px; }
+  .price-input { display: flex; align-items: center; gap: 4px; width: 96px; height: 36px; padding: 0 10px;
+    border-radius: var(--radius-sm); border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: text; }
+  .price-input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(47,91,216,0.12); }
+  .price-input.invalid { border-color: var(--danger); }
+  .price-input.saved { border-color: var(--ok); }
+  .price-input input { border: 0; outline: 0; width: 100%; background: transparent; color: var(--strong);
+    font-family: var(--mono); font-weight: 500; font-size: 14px; -moz-appearance: textfield; }
+  .price-input input::-webkit-outer-spin-button, .price-input input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .price-input + .price-note { margin-top: 4px; }
+  .grade-select { height: 36px; width: 84px; padding: 0 8px; border-radius: var(--radius-sm); border: 1px solid var(--line);
+    background: #fff; color: var(--text); font-size: 14px; cursor: pointer; }
+  .note-btn { display: block; margin-top: 4px; padding: 0; border: 0; background: transparent; color: var(--accent);
+    font-size: 12px; font-weight: 500; cursor: pointer; text-align: left; }
+  .note-btn:hover { text-decoration: underline; }
+  .note-btn.has-note { color: var(--label); font-style: italic; font-weight: 400; }
+  .note-input { display: block; width: 100%; margin-top: 6px; height: 32px; padding: 0 10px; font-size: 13px;
+    border: 1px solid var(--accent); border-radius: var(--radius-sm); outline: none; box-shadow: 0 0 0 3px rgba(47,91,216,0.12); }
+  .icon-btn { width: 36px; height: 36px; border-radius: var(--radius-sm); border: 0; background: transparent;
+    color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; }
+  .icon-btn:hover { background: var(--chip); color: var(--text); }
+  .icon-btn.sm { width: 28px; height: 28px; }
+  .btn-danger-outline { border-color: #f1c9c9; color: var(--danger); }
+  .btn-danger-outline:hover { background: var(--danger-soft); color: var(--danger); border-color: #f1c9c9; }
+  .steps { list-style: none; display: flex; flex-direction: column; gap: 16px; }
+  .steps li { display: flex; gap: 12px; }
+  .step-body { flex: 1 1 auto; min-width: 0; }
+  .step-title { font-weight: 500; color: var(--strong); }
+  .step-num { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; background: var(--chip); color: var(--label);
+    font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+  .step-num.current { background: var(--accent); color: #fff; }
+  .step-num.done { background: #e7f6ef; color: #0d7a4f; }
+  .batch { overflow: hidden; }
+  .batch-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 20px; }
+  .batch-toggle { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 0; border: 0;
+    background: transparent; color: var(--strong); text-align: left; cursor: pointer; }
+  .batch-toggle svg { transition: transform .15s; }
+  .batch-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+  .batch-meta { font-size: 13px; color: var(--muted); }
+  .batch-table th, .batch-table td { padding-top: 10px; padding-bottom: 10px; }
+  .batch-table thead th { border-top: 1px solid var(--line-soft); }
+  .batch-more { padding: 10px 20px 14px; border-top: 1px solid var(--line-soft); }
+  .tag { display: inline-block; font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 12px; background: var(--line-soft); color: var(--label); }
 
   /* ── Toast ── */
   .toast { display: none; position: fixed; bottom: 24px; right: 24px; z-index: 400; max-width: 420px;
@@ -382,7 +425,7 @@
   </nav>
 
   <main>
-  <div class="content{% if page in ('collection', 'sold') %} tight{% endif %}">
+  <div class="content{% if page in ('collection', 'sold', 'queue') %} tight{% endif %}">
 
     {% if config_errors %}
     <div class="alert alert-danger" role="alert">
@@ -920,46 +963,273 @@
 
     {# ═════════════════════════════════════════════════════════════ QUEUE #}
     {% elif page == 'queue' %}
+    {% set sym = currency_symbol | trim %}
 
-    <header class="page-head">
-      <div>
-        <h1>Print queue</h1>
-        <p class="page-sub">{{ queue_stats.pending }} ready to print · {{ '{:,}'.format(queue_stats.printed) }} printed</p>
-      </div>
-      {% if queue_items %}
-      <div class="btn-row">
-        <button type="button" class="btn btn-danger" onclick="clearQueue()">Clear queue</button>
-        <a href="/api/queue/export" class="btn btn-primary">Export PDF</a>
-      </div>
-      {% endif %}
+    <header>
+      <h1>Print queue</h1>
+      <p class="page-sub">{% if tab == 'ready' %}Set prices and grades here, then print. Nothing is marked printed until you confirm.
+        {% else %}Every label you've printed, by batch. Reprint one label or a whole batch.{% endif %}</p>
     </header>
 
+    <div class="toolbar" style="justify-content:space-between">
+      <nav class="segmented" aria-label="Queue">
+        <a href="/queue"{% if tab == 'ready' %} aria-current="page"{% endif %}>Ready to print <span class="count">{{ queue_stats.pending }}</span></a>
+        <a href="/queue?tab=printed"{% if tab == 'printed' %} aria-current="page"{% endif %}>Printed <span class="count">{{ '{:,}'.format(queue_stats.printed) }}</span></a>
+      </nav>
+      {% if tab == 'printed' %}
+      <form method="get" action="/queue" role="search" style="flex:0 1 300px;display:flex">
+        <input type="hidden" name="tab" value="printed">
+        <label class="search" style="flex:1">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="4.8"></circle><path d="M10.6 10.6L14 14"></path></svg>
+          <input type="search" name="q" value="{{ search }}" aria-label="Search printed labels" placeholder="Search printed labels">
+        </label>
+      </form>
+      {% endif %}
+    </div>
+
+    {% if tab == 'ready' %}
     {% if queue_items %}
-    <p class="hint" style="margin-top:-12px">Exporting marks every label below as printed. Print the PDF at 100% scale, with no fit-to-page.</p>
-    <section class="card" id="queueList" style="padding:4px 0">
-      {% for item in queue_items %}
-      <div class="queue-item" id="qi-{{ item.id }}">
-        {{ cover(item.thumb_url) }}
-        <div class="qi-info">
-          <div class="rec-title">{{ item.title }}</div>
-          <div class="rec-sub">{{ item.artist or 'Unknown artist' }}</div>
-          <div class="qi-meta">
-            {{ item.template_name or 'No template' }}
-            {% if item.media_condition %} · Grade {{ item.media_condition }}{% endif %}
-            {% if item.user_notes %} · “{{ item.user_notes[:60] }}{% if item.user_notes|length > 60 %}…{% endif %}”{% endif %}
-          </div>
+    {% set n_items = queue_items | length %}
+    <div class="split">
+      <section class="card split-main" aria-label="Labels ready to print" style="overflow:hidden">
+        <div class="table-wrap">
+          <table class="records queue-table">
+            <thead>
+              <tr>
+                <th scope="col">Release</th>
+                <th scope="col" style="width:124px">Label price</th>
+                <th scope="col" style="width:108px">Grade</th>
+                <th scope="col" style="width:56px"><span class="sr-only">Remove</span></th>
+              </tr>
+            </thead>
+            <tbody>
+            {% for item in queue_items %}
+              <tr id="qi-{{ item.id }}" data-index="{{ loop.index0 }}" onfocusin="showPreview({{ loop.index0 }})">
+                <th scope="row">
+                  <div class="release-cell" style="align-items:flex-start">
+                    {{ cover(item.thumb_url) }}
+                    <div class="rec-text">
+                      <a href="/release/{{ item.release_id }}">{{ item.title }}</a>
+                      <div class="rec-sub" style="white-space:normal">{{ item.artist or 'Unknown artist' }} · {{ item.formats | short_format }}</div>
+                      {% if item.removed_at %}<div class="price-note" style="color:var(--danger)">No longer in your Discogs collection</div>{% endif %}
+                      <button type="button" class="note-btn{% if item.user_notes %} has-note{% endif %}" id="noteBtn-{{ item.id }}"
+                        onclick="editNote({{ item.id }})">{% if item.user_notes %}“{{ item.user_notes }}”{% else %}Add note{% endif %}</button>
+                      <input type="text" class="note-input" id="noteInput-{{ item.id }}" maxlength="300" hidden
+                        value="{{ item.user_notes or '' }}" aria-label="Note for {{ item.title }}"
+                        onkeydown="noteKey(event, {{ item.id }})" onblur="saveNote({{ item.id }})">
+                    </div>
+                  </div>
+                </th>
+                <td>
+                  <label class="price-input" id="priceBox-{{ item.id }}">
+                    <span aria-hidden="true">{{ sym }}</span>
+                    <input type="number" step="1" min="0" inputmode="numeric" placeholder="—"
+                      value="{{ item.user_price | whole_price if item.user_price is not none else '' }}"
+                      aria-label="Label price for {{ item.title }}" onchange="savePrice({{ item.id }}, this)">
+                  </label>
+                  {% if item.user_price is not none and item.currency and item.currency != currency %}
+                  <div class="price-note" style="color:var(--danger)" id="priceWarn-{{ item.id }}">Set in {{ item.currency }} — check it</div>
+                  {% elif item.market_hint is not none %}
+                  <div class="price-note">Market {{ sym }}{{ '%.2f' | format(item.market_hint) }}</div>
+                  {% endif %}
+                </td>
+                <td>
+                  <select class="grade-select" aria-label="Grade for {{ item.title }}" onchange="saveGrade({{ item.id }}, this)">
+                    <option value="">—</option>
+                    {% for g in ['M','NM','VG+','VG','G+','G','F','P'] %}
+                    <option value="{{ g }}" {% if item.media_condition == g %}selected{% endif %}>{{ g }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td class="num">
+                  <button type="button" class="icon-btn" aria-label="Remove {{ item.title }} from the queue" onclick="removeFromQueue({{ item.id }})">
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+                  </button>
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
         </div>
-        {% set qi_price = item.user_price | label_price %}
-        <div class="qi-price {% if not qi_price %}none{% endif %}">{{ qi_price or 'No price' }}</div>
-        <button type="button" class="btn btn-sm btn-ghost" onclick="removeFromQueue({{ item.id }})">Remove</button>
-      </div>
-      {% endfor %}
-    </section>
+        <div class="table-foot">
+          <label class="select-label">Template
+            <select class="select" style="height:34px;font-size:13px" onchange="setQueueTemplate(this.value)">
+              {% if queue_template == 'mixed' %}<option value="mixed" selected>Mixed</option>{% endif %}
+              {% for t in templates %}
+              <option value="{{ t.id }}" {% if queue_template == t.id %}selected{% endif %}>{{ t.name }}</option>
+              {% endfor %}
+              {% if queue_template is none %}<option value="" selected>Default layout</option>{% endif %}
+            </select>
+          </label>
+          <button type="button" class="btn btn-sm btn-danger-outline" onclick="clearQueue()">Clear queue</button>
+        </div>
+      </section>
+
+      <aside class="split-side" aria-label="Print">
+        <section class="card card-pad" style="display:flex;flex-direction:column;gap:18px">
+          <div>
+            <h2>Print {{ n_items }} label{{ 's' if n_items != 1 }}</h2>
+            {% set first_cfg = queue_items[0].config %}
+            <div class="card-note" style="margin-top:2px">{{ n_items }} page{{ 's' if n_items != 1 }} · {{ first_cfg.label_width_mm or 50 }} × {{ first_cfg.label_height_mm or 50 }} mm ·
+              {% if queue_template == 'mixed' %}mixed templates{% else %}{{ queue_items[0].template_name or 'default layout' }}{% endif %}</div>
+          </div>
+          <ol class="steps">
+            <li>
+              <span class="step-num current" id="step1Num" aria-hidden="true">1</span>
+              <div class="step-body">
+                <div id="step1Todo">
+                  <div class="step-title">Download the PDF</div>
+                  <button type="button" class="btn btn-primary btn-lg" style="margin-top:10px" onclick="downloadQueuePdf()">Download PDF</button>
+                </div>
+                <div id="step1Done" hidden>
+                  <div class="step-title">PDF downloaded</div>
+                  <div class="action-note"><span id="step1Time"></span> · <button type="button" class="link-btn" onclick="downloadQueuePdf()">Download again</button></div>
+                </div>
+              </div>
+            </li>
+            <li>
+              <span class="step-num" aria-hidden="true">2</span>
+              <div class="step-body">
+                <div class="step-title">Print at 100% scale</div>
+                <div class="action-note">Turn off “fit to page” so the labels come out exactly {{ first_cfg.label_width_mm or 50 }} × {{ first_cfg.label_height_mm or 50 }} mm.</div>
+              </div>
+            </li>
+            <li>
+              <span class="step-num" id="step3Num" aria-hidden="true">3</span>
+              <div class="step-body" style="display:flex;flex-direction:column;gap:10px">
+                <div>
+                  <div class="step-title">Check them, then confirm</div>
+                  <div class="action-note">Moves these to Printed. If something went wrong, just download again.</div>
+                </div>
+                <button type="button" class="btn btn-lg" id="markPrintedBtn" onclick="markQueuePrinted()">Mark {{ n_items }} as printed</button>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <section class="card card-pad" aria-label="Label preview" style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px">
+          <div style="align-self:stretch;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)">
+            <span id="qPrevPos">Preview</span>
+            <span class="pager-mini">
+              <button type="button" class="icon-btn sm" aria-label="Previous label" onclick="stepPreview(-1)">‹</button>
+              <button type="button" class="icon-btn sm" aria-label="Next label" onclick="stepPreview(1)">›</button>
+            </span>
+          </div>
+          <div class="label-preview">
+            <div class="lp-zone-a">
+              <div class="lp-title" id="qPrevTitle"></div>
+              <div class="lp-artist"><span id="qPrevArtist"></span><span id="qPrevYear" style="display:none"></span></div>
+            </div>
+            <div class="lp-zone-bc">
+              <div class="lp-zone-b">
+                <div>
+                  <div class="lp-price empty" id="qPrevPrice">no price</div>
+                  <div class="lp-grade" id="qPrevGrade" style="display:none"></div>
+                </div>
+                <div>
+                  <div class="lp-rec-label" id="qPrevLabel" style="display:none"></div>
+                  <div class="lp-genre" id="qPrevGenre"></div>
+                </div>
+              </div>
+              <div class="lp-zone-c">
+                <img class="lp-qr" id="qPrevQr" alt="QR code linking to the Discogs release">
+                <div class="lp-discogs">DISCOGS</div>
+              </div>
+            </div>
+            <div class="lp-zone-d"><div class="lp-notes" id="qPrevNotes"></div></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <script>
+    const QUEUE = {{ queue_js | tojson }};
+    const TEMPLATE_CONFIGS = {{ template_configs | tojson }};
+    const DEFAULT_LABEL_CONFIG = {{ default_label_config | tojson }};
+    </script>
+
     {% else %}
     <div class="card empty">
-      <h3>The queue is empty</h3>
-      <p>Choose Label on any record in your <a href="/collection">collection</a> to add it here.</p>
+      <h3>Nothing waiting to print</h3>
+      <p>Choose Label on any record, or tick several in your collection and add them together.</p>
+      <p style="margin-top:12px"><a href="/collection?filter=unlabelled" class="btn btn-sm">Never labelled records →</a></p>
     </div>
+    {% endif %}
+
+    {% else %}{# ── Printed tab ── #}
+    {% if batches %}
+    {% for b in batches %}
+    {% set open = loop.first or search %}
+    {% set n = b['items'] | length %}
+    {% set reprintable = b['items'] | rejectattr('removed_at') | map(attribute='id') | list %}
+    <section class="card batch" aria-label="Batch printed {{ b.printed_at | long_date }}">
+      <div class="batch-head">
+        <button type="button" class="batch-toggle" aria-expanded="{{ 'true' if open else 'false' }}" aria-controls="batch-{{ loop.index }}" onclick="toggleBatch(this)">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#626875" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"></path></svg>
+          <span style="font-weight:600">{{ b.printed_at | long_date }}</span>
+          <span class="batch-meta">{{ b.printed_at | clock }} · {{ n }} label{{ 's' if n != 1 }}{% if search %} matching{% endif %} · {{ b.template }}
+            {%- if b.sold %} · {{ b.sold }} since sold{% endif %}{% if not b.priced %} · no prices{% endif %}</span>
+        </button>
+        {% if reprintable %}
+        <button type="button" class="btn btn-sm" onclick='reprintLabels({{ reprintable | tojson }})'>Reprint {{ 'batch' if not search else ('these' if reprintable|length > 1 else 'it') }}</button>
+        {% endif %}
+      </div>
+      <div id="batch-{{ loop.index }}"{% if not open %} hidden{% endif %}>
+        <div class="table-wrap">
+          <table class="records batch-table">
+            <thead>
+              <tr>
+                <th scope="col" style="width:58%">Release</th>
+                <th scope="col" style="width:20%">Printed price</th>
+                <th scope="col" class="num" style="width:22%"><span class="sr-only">Action</span></th>
+              </tr>
+            </thead>
+            <tbody>
+            {% for i in b['items'] %}
+              <tr{% if loop.index > 5 %} class="more-row" hidden{% endif %}>
+                <th scope="row">
+                  <div class="release-cell">
+                    {{ cover(i.thumb_url, 36) }}
+                    <div class="rec-text">
+                      <a href="/release/{{ i.release_id }}">{{ i.title }}</a>
+                      <div class="rec-sub">{{ i.artist or 'Unknown artist' }}</div>
+                    </div>
+                  </div>
+                </th>
+                <td>
+                  {% if i.user_price is none %}<span class="price-note">No price</span>
+                  {% else %}
+                  <span class="price"{% if i.removed_at %} style="color:var(--muted)"{% endif %}>{{ (currency_symbols.get(i.currency or currency, '$')) | trim }}{{ i.user_price | whole_price }}</span>
+                  <span class="price-note">{{ i.currency or '' }}</span>
+                  {% endif %}
+                </td>
+                <td class="num">
+                  {% if i.removed_at %}<span class="tag" title="No longer in your Discogs collection">Sold</span>
+                  {% else %}<button type="button" class="btn btn-label" style="min-width:84px" onclick="reprintLabels([{{ i.id }}])">Reprint</button>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if n > 5 %}
+        <div class="batch-more"><button type="button" class="note-btn" style="margin:0" onclick="showAllRows(this)">Show all {{ n }} labels</button></div>
+        {% endif %}
+      </div>
+    </section>
+    {% endfor %}
+    <p class="hint" style="padding-left:4px;margin-top:0">{{ batches | length }} batch{{ 'es' if batches | length != 1 }}</p>
+    {% else %}
+    <div class="card empty">
+      {% if search %}
+      <h3>No printed labels match “{{ search }}”</h3>
+      <p><a href="/queue?tab=printed">Clear the search</a></p>
+      {% else %}
+      <h3>Nothing printed yet</h3>
+      <p>Labels show up here once you confirm a printed batch.</p>
+      {% endif %}
+    </div>
+    {% endif %}
     {% endif %}
 
     {% endif %}
@@ -1520,23 +1790,226 @@ async function deleteTemplate(id, name) {
   }
 }
 
-// ── Queue management ─────────────────────────────────────────────────────────
+// ── Print queue ──────────────────────────────────────────────────────────────
+// A message to show after the next page load (e.g. after "Mark as printed").
+function flashNext(msg) { sessionStorage.setItem('flash', msg); }
+(function showFlash() {
+  const msg = sessionStorage.getItem('flash');
+  if (msg) { sessionStorage.removeItem('flash'); setTimeout(() => showToast(msg), 100); }
+})();
+
+async function patchQueueItem(id, body) {
+  const res = await fetch(`/api/queue/${id}`, {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    showToast(err.error || 'Could not save that change', true);
+    return false;
+  }
+  return true;
+}
+
+const queueItem = id => (typeof QUEUE !== 'undefined') ? QUEUE.find(q => q.id === id) : null;
+
+// The downloaded PDF is only good while nothing in the queue changes:
+// remember a signature of what was in it, per browser tab.
+function queueSignature() {
+  return JSON.stringify(QUEUE.map(q => [q.id, q.template_id, q.price, q.grade, q.notes]));
+}
+
+function renderQueueSteps() {
+  if (typeof QUEUE === 'undefined') return;
+  const saved = JSON.parse(sessionStorage.getItem('queueDownload') || 'null');
+  const fresh = saved && saved.sig === queueSignature();
+  document.getElementById('step1Todo').hidden = !!fresh;
+  document.getElementById('step1Done').hidden = !fresh;
+  const n1 = document.getElementById('step1Num');
+  n1.className = 'step-num ' + (fresh ? 'done' : 'current');
+  n1.innerHTML = fresh
+    ? '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"></path></svg>'
+    : '1';
+  if (fresh) document.getElementById('step1Time').textContent = saved.at;
+  document.getElementById('step3Num').className = 'step-num' + (fresh ? ' current' : '');
+  document.getElementById('markPrintedBtn').className = 'btn btn-lg' + (fresh ? ' btn-primary' : '');
+}
+
+function queueChanged(id) {
+  renderQueueSteps();
+  if (QUEUE[previewIndex]?.id === id) showPreview(previewIndex);
+}
+
+async function savePrice(id, input) {
+  const box = document.getElementById(`priceBox-${id}`);
+  const raw = input.value.trim();
+  if (raw !== '' && !(parseFloat(raw) >= 0)) {
+    box.classList.add('invalid');
+    showToast('Enter a whole number, or leave it blank for no price', true);
+    return;
+  }
+  box.classList.remove('invalid');
+  if (!await patchQueueItem(id, { user_price: raw === '' ? null : parseFloat(raw) })) {
+    box.classList.add('invalid');
+    return;
+  }
+  const price = raw === '' ? null : Math.round(parseFloat(raw));
+  if (price !== null) input.value = price;
+  queueItem(id).price = price;
+  document.getElementById(`priceWarn-${id}`)?.remove();
+  box.classList.add('saved');
+  setTimeout(() => box.classList.remove('saved'), 900);
+  queueChanged(id);
+}
+
+async function saveGrade(id, select) {
+  if (!await patchQueueItem(id, { media_condition: select.value })) return;
+  queueItem(id).grade = select.value;
+  queueChanged(id);
+}
+
+function editNote(id) {
+  const btn = document.getElementById(`noteBtn-${id}`);
+  const input = document.getElementById(`noteInput-${id}`);
+  btn.hidden = true;
+  input.hidden = false;
+  input.focus();
+  input.select();
+}
+
+function noteKey(e, id) {
+  const input = document.getElementById(`noteInput-${id}`);
+  if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+  if (e.key === 'Escape') { input.value = queueItem(id).notes; input.blur(); }
+}
+
+async function saveNote(id) {
+  const btn = document.getElementById(`noteBtn-${id}`);
+  const input = document.getElementById(`noteInput-${id}`);
+  const notes = input.value.trim();
+  input.hidden = true;
+  btn.hidden = false;
+  if (notes === queueItem(id).notes) return;
+  if (!await patchQueueItem(id, { user_notes: notes })) { input.value = queueItem(id).notes; return; }
+  queueItem(id).notes = notes;
+  btn.textContent = notes ? `“${notes}”` : 'Add note';
+  btn.classList.toggle('has-note', !!notes);
+  queueChanged(id);
+}
+
+async function setQueueTemplate(value) {
+  if (value === 'mixed') return;
+  const res = await fetch('/api/queue/template', {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ template_id: value ? parseInt(value) : null }),
+  });
+  if (res.ok) location.reload();
+  else showToast('Could not change the template', true);
+}
+
+function downloadQueuePdf() {
+  const ids = QUEUE.map(q => q.id).join(',');
+  const now = new Date();
+  sessionStorage.setItem('queueDownload', JSON.stringify({
+    sig: queueSignature(),
+    at: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  }));
+  window.location = '/api/queue/export?ids=' + ids;
+  renderQueueSteps();
+}
+
+async function markQueuePrinted() {
+  const saved = JSON.parse(sessionStorage.getItem('queueDownload') || 'null');
+  const n = QUEUE.length;
+  if (!(saved && saved.sig === queueSignature()) &&
+      !confirm(`You haven't downloaded the PDF for these labels since your last change. Mark ${n} as printed anyway?`)) return;
+  const res = await fetch('/api/queue/mark-printed', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ ids: QUEUE.map(q => q.id) }),
+  });
+  if (!res.ok) { showToast('Could not mark them as printed', true); return; }
+  const data = await res.json();
+  sessionStorage.removeItem('queueDownload');
+  flashNext(`${data.printed} label${data.printed === 1 ? '' : 's'} moved to Printed`);
+  location = '/queue?tab=printed';
+}
+
 async function removeFromQueue(id) {
   const res = await fetch(`/api/queue/${id}`, { method: 'DELETE' });
   if (res.ok) {
-    document.getElementById(`qi-${id}`)?.remove();
-    bumpQueueBadge(-1);
-    showToast('Removed from the queue');
+    flashNext('Removed from the queue');
+    location.reload();
   } else {
     showToast('Could not remove it', true);
   }
 }
 
 async function clearQueue() {
-  if (!confirm('Remove every label from the queue? Nothing is printed.')) return;
+  if (!confirm('Remove every label from the queue? Nothing is printed and print history is kept.')) return;
   const res = await fetch('/api/queue', { method: 'DELETE' });
   if (res.ok) location.reload();
   else showToast('Could not clear the queue', true);
+}
+
+// Preview of one queued label, with ‹ › paging
+let previewIndex = 0;
+const QUEUE_PREVIEW_IDS = { price: 'qPrevPrice', genre: 'qPrevGenre', qr: 'qPrevQr',
+                            notes: 'qPrevNotes', year: 'qPrevYear', label: 'qPrevLabel',
+                            grade: 'qPrevGrade' };
+
+function showPreview(i) {
+  if (typeof QUEUE === 'undefined' || !QUEUE.length) return;
+  previewIndex = (i + QUEUE.length) % QUEUE.length;
+  const q = QUEUE[previewIndex];
+  const set = (id, text) => { document.getElementById(id).textContent = text; };
+  set('qPrevPos', `Preview · ${previewIndex + 1} of ${QUEUE.length}`);
+  set('qPrevTitle', q.title.toUpperCase());
+  set('qPrevArtist', q.artist);
+  set('qPrevYear', q.year ? ' · ' + q.year : '');
+  set('qPrevLabel', q.label);
+  set('qPrevGenre', q.genres.join(' · '));
+  set('qPrevGrade', q.grade);
+  set('qPrevNotes', q.notes);
+  renderPreviewPrice(q.price, document.getElementById('qPrevPrice'));
+  const qr = document.getElementById('qPrevQr');
+  if (qr.getAttribute('src') !== q.qr) qr.src = q.qr;
+  applyConfigToPreview(TEMPLATE_CONFIGS[q.template_id] || DEFAULT_LABEL_CONFIG, QUEUE_PREVIEW_IDS);
+  document.querySelectorAll('.queue-table tbody tr').forEach(
+    tr => tr.classList.toggle('previewing', +tr.dataset.index === previewIndex));
+}
+
+function stepPreview(by) { showPreview(previewIndex + by); }
+
+if (typeof QUEUE !== 'undefined') { renderQueueSteps(); showPreview(0); }
+
+// Printed tab
+function toggleBatch(btn) {
+  const open = btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', open);
+  document.getElementById(btn.getAttribute('aria-controls')).hidden = !open;
+}
+
+function showAllRows(btn) {
+  btn.closest('.batch').querySelectorAll('.more-row').forEach(r => r.hidden = false);
+  btn.parentElement.remove();
+}
+
+async function reprintLabels(ids) {
+  const res = await fetch('/api/queue/reprint', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ ids }),
+  });
+  if (!res.ok) { showToast('Could not queue them again', true); return; }
+  const d = await res.json();
+  let msg = `${d.added} label${d.added === 1 ? '' : 's'} added to Ready to print`;
+  if (d.skipped_sold) msg += ` · ${d.skipped_sold} sold, skipped`;
+  if (d.price_cleared) msg += ` · ${d.price_cleared} price${d.price_cleared === 1 ? ' was' : 's were'} in another currency, left blank`;
+  flashNext(msg);
+  location = '/queue';
 }
 
 // ── Editor notes sync ────────────────────────────────────────────────────────

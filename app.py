@@ -49,6 +49,10 @@ from database import (
     clear_queue,
     mark_printed,
     get_queue_stats,
+    update_queue_item,
+    set_queue_template,
+    get_printed_batches,
+    reprint,
 )
 from sync import CollectionSync
 from pricing import PricingRefresh, fetch_pricing_for_release
@@ -103,6 +107,19 @@ def _parse_when(value) -> datetime | None:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone()
+
+
+@app.template_filter("long_date")
+def long_date(value) -> str:
+    """'7 Aug 2026'."""
+    dt = _parse_when(value)
+    return f"{dt.day} {dt.strftime('%b %Y')}" if dt else ""
+
+
+@app.template_filter("clock")
+def clock(value) -> str:
+    dt = _parse_when(value)
+    return dt.strftime("%H:%M") if dt else ""
 
 
 @app.template_filter("when")
@@ -458,15 +475,53 @@ def templates_page():
 
 @app.route("/queue")
 def queue_page():
+    tab    = "printed" if request.args.get("tab") == "printed" else "ready"
+    search = request.args.get("q", "").strip()
     conn = get_connection()
     try:
         queue_items = get_queue(conn, status="pending")
         stats       = get_queue_stats(conn)
         templates   = get_templates(conn)
+        batches     = get_printed_batches(conn, search) if tab == "printed" else []
     finally:
         conn.close()
-    return render_template("index.html", queue_items=queue_items,
-                           queue_stats=stats, templates=templates, page="queue")
+
+    for item in queue_items:
+        _with_label_config(item)
+        # Market hint only when it's in the currency the label will print in
+        item["market_hint"] = (item["lowest_price"]
+                               if item.get("market_currency") == Config.CURRENCY else None)
+    template_ids = {i["template_id"] for i in queue_items}
+    queue_template = template_ids.pop() if len(template_ids) == 1 else "mixed"
+
+    # What the page script needs to draw each label's preview
+    queue_js = []
+    for i in queue_items:
+        try:
+            genres = json.loads(i.get("genres") or "[]")
+        except ValueError:
+            genres = []
+        queue_js.append({
+            "id": i["id"], "template_id": i["template_id"],
+            "title": i["title"] or "", "artist": i["artist"] or "", "year": i["year"],
+            "label": " · ".join(x for x in (i["label"], i["catalog_number"]) if x),
+            "genres": genres[:2], "qr": f"/api/qr/{i['release_id']}",
+            "price": whole_price(i["user_price"]), "grade": i["media_condition"] or "",
+            "notes": i["user_notes"] or "",
+        })
+    template_configs = {}
+    for t in templates:
+        try:
+            template_configs[t["id"]] = json.loads(t["config"] or "{}")
+        except ValueError:
+            template_configs[t["id"]] = {}
+
+    return render_template("index.html", page="queue", tab=tab, search=search,
+                           queue_items=queue_items, queue_stats=stats,
+                           templates=templates, batches=batches,
+                           queue_template=queue_template, queue_js=queue_js,
+                           template_configs=template_configs,
+                           default_label_config=DEFAULT_LABEL_CONFIG)
 
 
 @app.route("/api/templates", methods=["GET"])
@@ -551,6 +606,45 @@ def api_get_queue():
 
 GRADES = {"M", "NM", "VG+", "VG", "G+", "G", "F", "P"}
 
+DEFAULT_LABEL_CONFIG = {
+    "show_price": True, "show_qr": True, "show_genre": True,
+    "show_year": False, "show_notes": True, "show_label": False,
+    "show_grade": False,
+    "label_width_mm": 50, "label_height_mm": 50,
+}
+
+
+def _with_label_config(item: dict) -> dict:
+    """Parse a queue row's template config (fall back to the defaults)."""
+    try:
+        item["config"] = json.loads(item.get("template_config") or "") or dict(DEFAULT_LABEL_CONFIG)
+    except (json.JSONDecodeError, TypeError):
+        item["config"] = dict(DEFAULT_LABEL_CONFIG)
+    return item
+
+
+def _parse_price(raw):
+    """(value, error): blank → None; else a non-negative number."""
+    if raw in (None, ""):
+        return None, None
+    if isinstance(raw, bool) or whole_price(raw) is None:
+        return None, "user_price must be a non-negative number or blank"
+    return float(raw), None
+
+
+def _parse_grade(raw):
+    """(value, error): None = inherit the release's grade; '' = no grade."""
+    if raw is not None and raw != "" and raw not in GRADES:
+        return None, f"media_condition must be one of {sorted(GRADES)} or blank"
+    return raw, None
+
+
+def _id_list(raw) -> list[int] | None:
+    if not isinstance(raw, list) or not raw:
+        return None
+    ids = [_as_id(v) for v in raw]
+    return None if None in ids else ids
+
 
 def _bad_request(msg: str):
     return jsonify({"error": msg}), 400
@@ -585,22 +679,17 @@ def api_add_to_queue():
     if release_id is None:
         return _bad_request("release_id must be a positive integer")
 
-    raw_price = data.get("user_price")
-    if raw_price in (None, ""):
-        user_price = None
-    elif isinstance(raw_price, bool) or whole_price(raw_price) is None:
-        return _bad_request("user_price must be a non-negative number or blank")
-    else:
-        user_price = float(raw_price)
+    user_price, err = _parse_price(data.get("user_price"))
+    if err:
+        return _bad_request(err)
 
     user_notes = data.get("user_notes") or ""
     if not isinstance(user_notes, str):
         return _bad_request("user_notes must be text")
 
-    # None = inherit the release's grade; '' = explicitly no grade
-    media_condition = data.get("media_condition")
-    if media_condition is not None and media_condition != "" and media_condition not in GRADES:
-        return _bad_request(f"media_condition must be one of {sorted(GRADES)} or blank")
+    media_condition, err = _parse_grade(data.get("media_condition"))
+    if err:
+        return _bad_request(err)
 
     conn = get_connection()
     try:
@@ -657,6 +746,79 @@ def api_remove_from_queue(item_id: int):
     return jsonify({"deleted": True})
 
 
+@app.route("/api/queue/<int:item_id>", methods=["PATCH"])
+def api_update_queue_item(item_id: int):
+    """Edit price, grade or notes of a label waiting to print."""
+    data = request.get_json(silent=True) or {}
+    fields = {}
+    if "user_price" in data:
+        fields["user_price"], err = _parse_price(data["user_price"])
+        if err:
+            return _bad_request(err)
+    if "media_condition" in data:
+        fields["media_condition"], err = _parse_grade(data["media_condition"])
+        if err:
+            return _bad_request(err)
+    if "user_notes" in data:
+        if not isinstance(data["user_notes"], str):
+            return _bad_request("user_notes must be text")
+        fields["user_notes"] = data["user_notes"].strip()
+    if not fields:
+        return _bad_request("Nothing to update")
+    conn = get_connection()
+    try:
+        ok = update_queue_item(conn, item_id, fields)
+    finally:
+        conn.close()
+    if not ok:
+        return jsonify({"error": "That label is no longer waiting to print"}), 404
+    return jsonify({"updated": True})
+
+
+@app.route("/api/queue/template", methods=["PUT"])
+def api_set_queue_template():
+    """Use one template for every label waiting to print."""
+    data = request.get_json(silent=True) or {}
+    conn = get_connection()
+    try:
+        template_id, err = _validate_template_id(conn, data.get("template_id"))
+        if err:
+            return _bad_request(err)
+        count = set_queue_template(conn, template_id)
+    finally:
+        conn.close()
+    return jsonify({"updated": count})
+
+
+@app.route("/api/queue/mark-printed", methods=["POST"])
+def api_mark_printed():
+    """Confirm a downloaded batch printed: only the labels listed, so one
+    queued in another tab after the download isn't swept in."""
+    ids = _id_list((request.get_json(silent=True) or {}).get("ids"))
+    if ids is None:
+        return _bad_request("ids must be a non-empty list of queue item ids")
+    conn = get_connection()
+    try:
+        count = mark_printed(conn, ids)
+    finally:
+        conn.close()
+    return jsonify({"printed": count})
+
+
+@app.route("/api/queue/reprint", methods=["POST"])
+def api_reprint():
+    """Queue printed labels again (one label or a whole batch)."""
+    ids = _id_list((request.get_json(silent=True) or {}).get("ids"))
+    if ids is None:
+        return _bad_request("ids must be a non-empty list of printed label ids")
+    conn = get_connection()
+    try:
+        result = reprint(conn, ids)
+    finally:
+        conn.close()
+    return jsonify(result), 201
+
+
 @app.route("/api/queue", methods=["DELETE"])
 def api_clear_queue():
     conn = get_connection()
@@ -699,12 +861,7 @@ def api_export_single_label():
         except (json.JSONDecodeError, TypeError):
             pass
     if not cfg:
-        cfg = {
-            "show_price": True, "show_qr": True, "show_genre": True,
-            "show_year": False, "show_notes": True, "show_label": False,
-            "show_grade": False,
-            "label_width_mm": 50, "label_height_mm": 50,
-        }
+        cfg = dict(DEFAULT_LABEL_CONFIG)
 
     item = {
         "title":          release["title"],
@@ -738,30 +895,28 @@ def api_export_single_label():
 
 @app.route("/api/queue/export")
 def api_export_queue():
-    """Generate and download a PDF of all pending queue items, then mark printed."""
+    """
+    Download a PDF of the labels waiting to print. Does NOT mark them
+    printed — the queue page asks for that once the user has checked the
+    printout (POST /api/queue/mark-printed), so a failed print loses nothing.
+    ?ids=1,2,3 limits the PDF to exactly the labels shown on the page.
+    """
     conn = get_connection()
     try:
         items = get_queue(conn, status="pending")
-        if not items:
-            return jsonify({"error": "Queue is empty"}), 400
-
-        for item in items:
-            raw = item.get("template_config") or "{}"
-            try:
-                item["config"] = json.loads(raw)
-            except (json.JSONDecodeError, TypeError):
-                item["config"] = {
-                    "show_price": True, "show_qr": True, "show_genre": True,
-                    "show_year": False, "show_notes": True, "show_label": False,
-                    "show_grade": False,
-                    "label_width_mm": 50, "label_height_mm": 50,
-                }
-
-        pdf_bytes = render_labels_pdf(items)
-        mark_printed(conn, [item["id"] for item in items])
     finally:
         conn.close()
 
+    raw_ids = request.args.get("ids", "").strip()
+    if raw_ids:
+        wanted = _id_list(raw_ids.split(","))
+        if wanted is None:
+            return _bad_request("ids must be a comma-separated list of ids")
+        items = [i for i in items if i["id"] in set(wanted)]
+    if not items:
+        return jsonify({"error": "Nothing waiting to print"}), 400
+
+    pdf_bytes = render_labels_pdf([_with_label_config(i) for i in items])
     return Response(
         pdf_bytes,
         mimetype="application/pdf",

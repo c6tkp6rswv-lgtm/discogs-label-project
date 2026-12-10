@@ -16,7 +16,7 @@ Built for record shops/sellers who want physical crate labels that stay in sync 
 - **Label templates** — save multiple reusable layouts (which fields show/hide, label dimensions), set a default
 - **Media grade** — optional Discogs condition grade (M / NM / VG+ / VG / G+ / G / F / P) printed under the price, pre-filled from your collection's Media Condition field
 - **Currency aware** — the price on labels uses the symbol for your configured currency (¥, €, £, $ …)
-- **Print queue** — bulk-select records from your collection, queue them with per-item price/notes overrides, and export the whole batch as one PDF
+- **Print queue** — bulk-select records from your collection, set each label's price, grade and note, print the batch as one PDF, confirm it printed, and reprint from the history
 - **Search & browse** — searchable, paginated collection table
 - **Sold / removed** — records you sell or remove on Discogs drop out of the collection after a Full Sync and are listed separately with the price they were last labelled at (print history is kept; a record you re-add comes back automatically)
 
@@ -89,7 +89,8 @@ Open [http://localhost:5000](http://localhost:5000)
 | **Sold / removed** | `/sold` — records a Full Sync no longer found on Discogs, with their last label price and dates. |
 | **Print a label** | "Label" on any record (dashboard or collection) opens the quick editor; or open the release page. Records already labelled show "Labelled" — click it to print a new label, pre-filled with the last price you printed. |
 | **Manage templates** | `/templates` — create/edit layouts, set a default. |
-| **Print queue** | Add records from the label editor, or tick several in the collection and use "Add to queue", then export the whole queue as one PDF from `/queue`. |
+| **Print queue** | Add records from the label editor, or tick several in the collection and use "Add to queue". On `/queue` → Ready to print, set each label's price, grade and note, pick the template, then: 1 Download PDF → 2 print it at 100% scale → 3 "Mark N as printed". Nothing moves to Printed until you confirm, so a failed print loses nothing. |
+| **Printed history / reprint** | `/queue` → Printed lists every label by batch, with the price and currency it was printed in. "Reprint" (one label) or "Reprint batch" puts copies back in Ready to print — records you've since sold are skipped, and prices set in another currency are left blank for you to re-enter. |
 
 ### Rate limits & timing
 

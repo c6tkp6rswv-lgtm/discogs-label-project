@@ -549,14 +549,17 @@ def seed_default_template(conn: sqlite3.Connection) -> None:
 def get_queue(conn: sqlite3.Connection, status: str = "pending") -> list[dict]:
     rows = conn.execute("""
         SELECT pq.*, r.title, r.artist, r.genres, r.year, r.label,
-               r.catalog_number, r.discogs_url, r.thumb_url,
+               r.catalog_number, r.discogs_url, r.thumb_url, r.formats,
+               r.removed_at,
                r.media_condition AS release_media_condition,
+               p.lowest_price, p.currency AS market_currency,
                lt.name AS template_name, lt.config AS template_config
         FROM print_queue pq
         JOIN releases r ON r.id = pq.release_id
+        LEFT JOIN pricing_cache p ON p.release_id = r.id
         LEFT JOIN label_templates lt ON lt.id = pq.template_id
         WHERE pq.status = ?
-        ORDER BY pq.created_at ASC
+        ORDER BY pq.created_at ASC, pq.id ASC
     """, (status,)).fetchall()
     items = []
     for r in rows:
@@ -597,13 +600,108 @@ def clear_queue(conn: sqlite3.Connection, status: str = "pending") -> int:
     return cur.rowcount
 
 
-def mark_printed(conn: sqlite3.Connection, item_ids: list[int]) -> None:
-    for item_id in item_ids:
-        conn.execute(
-            "UPDATE print_queue SET status = 'printed', printed_at = datetime('now') WHERE id = ?",
-            (item_id,)
-        )
+def update_queue_item(conn: sqlite3.Connection, item_id: int, fields: dict) -> bool:
+    """Edit a label still waiting to print. fields: any of user_price,
+    media_condition, user_notes. A new price is in the current currency."""
+    allowed = {k: v for k, v in fields.items()
+               if k in ("user_price", "media_condition", "user_notes")}
+    if not allowed:
+        return False
+    if "user_price" in allowed:
+        allowed["currency"] = Config.CURRENCY
+    sets = ", ".join(f"{k} = ?" for k in allowed)
+    cur = conn.execute(
+        f"UPDATE print_queue SET {sets} WHERE id = ? AND status = 'pending'",
+        [*allowed.values(), item_id])
     conn.commit()
+    return cur.rowcount > 0
+
+
+def set_queue_template(conn: sqlite3.Connection, template_id: int | None) -> int:
+    """Use one template for every label waiting to print."""
+    cur = conn.execute(
+        "UPDATE print_queue SET template_id = ? WHERE status = 'pending'", (template_id,))
+    conn.commit()
+    return cur.rowcount
+
+
+def mark_printed(conn: sqlite3.Connection, item_ids: list[int]) -> int:
+    """Move labels from Ready to Printed as one batch: one shared timestamp
+    (batches are grouped by it), and the currency the PDF was printed in."""
+    if not item_ids:
+        return 0
+    placeholders = ",".join("?" * len(item_ids))
+    cur = conn.execute(
+        f"UPDATE print_queue SET status = 'printed', printed_at = datetime('now'),"
+        f" currency = ? WHERE status = 'pending' AND id IN ({placeholders})",
+        [Config.CURRENCY, *item_ids])
+    conn.commit()
+    return cur.rowcount
+
+
+def get_printed_batches(conn: sqlite3.Connection, search: str = "") -> list[dict]:
+    """Printed labels grouped into batches (one per 'mark as printed'),
+    newest first. A search keeps only matching labels."""
+    where, params = "pq.status = 'printed'", []
+    if search:
+        like = f"%{search}%"
+        where += " AND (r.title LIKE ? OR r.artist LIKE ? OR r.catalog_number LIKE ?)"
+        params = [like] * 3
+    rows = conn.execute(f"""
+        SELECT pq.id, pq.release_id, pq.user_price, pq.currency, pq.printed_at,
+               pq.template_id, lt.name AS template_name,
+               r.title, r.artist, r.thumb_url, r.removed_at
+        FROM print_queue pq
+        JOIN releases r ON r.id = pq.release_id
+        LEFT JOIN label_templates lt ON lt.id = pq.template_id
+        WHERE {where}
+        ORDER BY pq.printed_at DESC, pq.id ASC
+    """, params).fetchall()
+
+    batches: list[dict] = []
+    for row in rows:
+        item = dict(row)
+        if not batches or batches[-1]["printed_at"] != item["printed_at"]:
+            batches.append({"printed_at": item["printed_at"], "items": []})
+        batches[-1]["items"].append(item)
+    for b in batches:
+        items = b["items"]
+        names = {i["template_name"] or "No template" for i in items}
+        b["template"] = names.pop() if len(names) == 1 else "Mixed templates"
+        b["sold"] = sum(1 for i in items if i["removed_at"])
+        b["priced"] = sum(1 for i in items if i["user_price"] is not None)
+    return batches
+
+
+def reprint(conn: sqlite3.Connection, item_ids: list[int]) -> dict:
+    """Queue printed labels again, as new pending labels. Sold/removed
+    records are skipped; a price set in another currency is left blank
+    rather than reprinted under the current currency's symbol."""
+    if not item_ids:
+        return {"added": 0, "skipped_sold": 0, "price_cleared": 0}
+    placeholders = ",".join("?" * len(item_ids))
+    rows = conn.execute(f"""
+        SELECT pq.*, r.removed_at FROM print_queue pq
+        JOIN releases r ON r.id = pq.release_id
+        WHERE pq.status = 'printed' AND pq.id IN ({placeholders})
+        ORDER BY pq.id
+    """, item_ids).fetchall()
+    added = skipped = cleared = 0
+    for r in rows:
+        if r["removed_at"]:
+            skipped += 1
+            continue
+        price = r["user_price"]
+        if price is not None and r["currency"] and r["currency"] != Config.CURRENCY:
+            price, cleared = None, cleared + 1
+        conn.execute(
+            "INSERT INTO print_queue (release_id, user_price, template_id, user_notes,"
+            " media_condition, currency) VALUES (?, ?, ?, ?, ?, ?)",
+            (r["release_id"], price, r["template_id"], r["user_notes"] or "",
+             r["media_condition"], Config.CURRENCY))
+        added += 1
+    conn.commit()
+    return {"added": added, "skipped_sold": skipped, "price_cleared": cleared}
 
 
 def get_queue_stats(conn: sqlite3.Connection) -> dict:

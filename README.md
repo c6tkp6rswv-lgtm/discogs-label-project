@@ -165,3 +165,17 @@ Thanks to **piffleskronk** for testing — running the app against a ~6,500-item
 - Never commit your `.env` file
 - Pricing uses Discogs' `/marketplace/stats/{id}` endpoint — returns lowest current ask price + number for sale
 - No automated tests yet — label output is verified by generating and inspecting a PDF
+
+---
+
+## Discogs
+
+This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC.
+
+Data shown in the app is provided by [Discogs](https://www.discogs.com). Use of the Discogs API is subject to the [Discogs API Terms of Use](https://support.discogs.com/hc/en-us/articles/360009334593-API-Terms-of-Use) — anyone running their own copy uses their own Discogs account and token and must follow those terms.
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 [Ross Johnson](https://rossljohnson.com)

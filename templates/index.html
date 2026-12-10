@@ -519,11 +519,11 @@
 
     <div class="pagination">
       {% if collection.page > 1 %}
-        <a href="/collection?page={{ collection.page - 1 }}&q={{ search }}">← Prev</a>
+        <a href="/collection?page={{ collection.page - 1 }}&q={{ search | urlencode }}">← Prev</a>
       {% endif %}
       <span class="current">{{ collection.page }}</span>
       {% if collection.page < collection.pages %}
-        <a href="/collection?page={{ collection.page + 1 }}&q={{ search }}">Next →</a>
+        <a href="/collection?page={{ collection.page + 1 }}&q={{ search | urlencode }}">Next →</a>
       {% endif %}
       <span class="info">{{ collection.total }} records</span>
     </div>
@@ -646,8 +646,8 @@
           </div>
           <div class="field">
             <label>Label Price</label>
-            <input type="number" id="editorPrice" step="0.01" min="0"
-              value="{{ '%.2f'|format(release.lowest_price) if release.lowest_price else '' }}"
+            <input type="number" id="editorPrice" step="1" min="0"
+              value="{{ release.lowest_price | whole_price if release.lowest_price else '' }}"
               placeholder="Leave blank to omit price"
               oninput="updatePreviewPrice()">
             <small>Pre-filled from cached market price. Edit as needed. Blank = no price on label.</small>
@@ -688,9 +688,7 @@
               <div class="lp-zone-b">
                 <div>
                   <div class="lp-price {% if not release.lowest_price %}empty{% endif %}" id="prevPrice">
-                    {% if release.lowest_price %}
-                      {{ currency_symbol }}{{ '%.0f'|format(release.lowest_price) }}
-                    {% else %}no price{% endif %}
+                    {% if release.lowest_price %}{{ release.lowest_price | label_price }}{% else %}no price{% endif %}
                   </div>
                   <div class="lp-grade" id="prevGrade" style="display:none">{{ release.media_condition or '' }}</div>
                 </div>
@@ -890,10 +888,9 @@
             {% if item.user_notes %} · Notes: {{ item.user_notes[:60] }}{% if item.user_notes|length > 60 %}…{% endif %}{% endif %}
           </div>
         </div>
-        <div class="qi-price {% if not item.user_price %}none{% endif %}">
-          {% if item.user_price %}
-            {{ currency_symbol }}{{ '%.0f'|format(item.user_price) }}
-          {% else %}no price{% endif %}
+        {% set qi_price = item.user_price | label_price %}
+        <div class="qi-price {% if not qi_price %}none{% endif %}">
+          {{ qi_price or 'no price' }}
         </div>
         <button class="btn btn-danger btn-sm" onclick="removeFromQueue({{ item.id }})">Remove</button>
       </div>
@@ -933,7 +930,7 @@
           </div>
           <div class="field">
             <label>Label Price</label>
-            <input type="number" id="modalPriceInput" step="0.01" min="0"
+            <input type="number" id="modalPriceInput" step="1" min="0"
               placeholder="Leave blank to omit price"
               oninput="updateModalPreviewPrice()">
             <small>Pre-filled from cached market price — edit as needed. Blank = no price on label.</small>
@@ -1141,8 +1138,8 @@ function updatePreviewPrice() {
   const val = document.getElementById('editorPrice')?.value;
   const el  = document.getElementById('prevPrice');
   if (!el) return;
-  if (val) {
-    el.textContent = CURRENCY_SYMBOL + Math.round(parseFloat(val));
+  if (val && parseFloat(val) >= 0) {
+    el.textContent = CURRENCY_SYMBOL + Math.round(parseFloat(val));  // halves up, same as labels.whole_price
     el.className = 'lp-price';
   } else {
     el.textContent = 'no price';
@@ -1172,12 +1169,13 @@ function syncNotesToPreview() {
 
 function applyConfigToPreview(cfg, ids) {
   // Shared show/hide logic for both label previews.
-  // show_price/show_qr/show_genre/show_notes default ON; show_year/show_label default OFF.
+  // show_price/show_qr/show_genre/show_notes default ON; show_year/show_label/show_grade default OFF.
+  // Mirror labels.py exactly: each toggle hides only its own field, never a whole zone
+  // that other fields share (Price off must leave grade/label/genre visible).
   const el = id => document.getElementById(id);
-  const zoneB = el(ids.price)?.closest('.lp-zone-b');
   const zoneC = el(ids.qr)?.closest('.lp-zone-c');
   const zoneD = el(ids.notes)?.closest('.lp-zone-d');
-  if (zoneB) zoneB.style.display = cfg.show_price !== false ? '' : 'none';
+  if (el(ids.price)) el(ids.price).style.visibility = cfg.show_price !== false ? '' : 'hidden';
   if (el(ids.genre)) el(ids.genre).style.display = cfg.show_genre !== false ? '' : 'none';
   if (zoneC) zoneC.style.display = cfg.show_qr !== false ? '' : 'none';
   if (zoneD) zoneD.style.display = cfg.show_notes !== false ? '' : 'none';
@@ -1457,7 +1455,7 @@ async function openLabelModal(releaseId) {
     } catch(e) {}
 
     document.getElementById('modalPriceInput').value =
-      data.lowest_price ? data.lowest_price.toFixed(2) : '';
+      data.lowest_price ? Math.round(data.lowest_price) : '';
     document.getElementById('modalNotesInput').value = data.user_notes || '';
     document.getElementById('modalGradeInput').value = data.media_condition || '';
 
@@ -1484,7 +1482,7 @@ function updateModalPreviewPrice() {
   const val = document.getElementById('modalPriceInput')?.value;
   const el  = document.getElementById('mPrevPrice');
   if (!el) return;
-  if (val) { el.textContent = CURRENCY_SYMBOL + Math.round(parseFloat(val)); el.className = 'lp-price'; }
+  if (val && parseFloat(val) >= 0) { el.textContent = CURRENCY_SYMBOL + Math.round(parseFloat(val)); el.className = 'lp-price'; }
   else     { el.textContent = 'no price'; el.className = 'lp-price empty'; }
 }
 

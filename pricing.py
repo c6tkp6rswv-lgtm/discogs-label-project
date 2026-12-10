@@ -140,13 +140,16 @@ class PricingRefresh:
 
                 if pricing is not None:
                     upsert_pricing(conn, pricing)
+                    # Commit straight away: an open write transaction holds
+                    # SQLite's write lock, and this loop sleeps between
+                    # requests — batching commits locked out every save in
+                    # the UI ("database is locked") for the whole refresh.
+                    conn.commit()
                     updated += 1
                 else:
                     failed += 1
 
-                # Commit every 20 records (don't hold a big uncommitted transaction)
                 if (i + 1) % 20 == 0:
-                    conn.commit()
                     update_sync_log(conn, log_id, updated, total)
 
                 # Rate limiting delay between every request

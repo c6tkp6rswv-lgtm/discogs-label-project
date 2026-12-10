@@ -12,6 +12,8 @@ Zone B|C split: B 55% width, C 45% width.
 
 import io
 import json
+import math
+from decimal import Decimal, ROUND_HALF_UP
 
 import qrcode
 import qrcode.constants
@@ -31,6 +33,29 @@ _PAD = 2 * mm       # inner padding on all sides
 
 
 # ── Public helpers ────────────────────────────────────────────────────────────
+
+def whole_price(value) -> int | None:
+    """
+    Round a price to whole units the way the browser preview does
+    (JS Math.round: halves go up, so 12.50 → 13). Python's own round() and
+    '%.0f' round halves to even (12.50 → 12), which made the printed label
+    disagree with the preview. Returns None for anything that isn't a
+    finite, non-negative number, so one bad value can't break an export.
+    """
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num) or num < 0:
+        return None
+    return int(Decimal(str(num)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def format_price(value) -> str:
+    """Label price text, e.g. '$13' / '¥3000'; '' when there's no valid price."""
+    whole = whole_price(value)
+    return "" if whole is None else f"{Config.currency_symbol()}{whole}"
+
 
 def generate_qr_png(url: str) -> bytes:
     """Return a QR code as PNG bytes for the browser preview endpoint."""
@@ -177,9 +202,8 @@ def _render_page(c, item: dict, w: float, h: float):
 
     # ── Zone B: Price + Grade + Genre ─────────────────────────────────────────
     if cfg.get("show_price", True):
-        price = item.get("user_price")
-        if price is not None:
-            price_str = f"{Config.currency_symbol()}{price:.0f}"
+        price_str = format_price(item.get("user_price"))
+        if price_str:
             c.setFillColorRGB(0, 0, 0)
             _fitted_text(c, price_str, _PAD,
                          zone_bc_y + zone_bc_h * 0.52,

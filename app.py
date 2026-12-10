@@ -49,7 +49,7 @@ from database import (
 )
 from sync import CollectionSync
 from pricing import PricingRefresh, fetch_pricing_for_release
-from labels import generate_qr_png, render_labels_pdf
+from labels import generate_qr_png, render_labels_pdf, format_price, whole_price
 
 
 # ── App setup ─────────────────────────────────────────────────────────────────
@@ -57,6 +57,8 @@ from labels import generate_qr_png, render_labels_pdf
 app = Flask(__name__)
 app.secret_key = Config.SECRET_KEY
 app.jinja_env.filters["fromjson"] = json.loads
+app.jinja_env.filters["label_price"] = format_price   # '$13' — same text the PDF prints
+app.jinja_env.filters["whole_price"] = whole_price    # 13 — for pre-filling price inputs
 
 
 @app.context_processor
@@ -423,18 +425,66 @@ def api_get_queue():
     return jsonify(items)
 
 
+GRADES = {"M", "NM", "VG+", "VG", "G+", "G", "F", "P"}
+
+
+def _bad_request(msg: str):
+    return jsonify({"error": msg}), 400
+
+
+def _as_id(value) -> int | None:
+    """Accept a positive int (or numeric string) id; anything else → None."""
+    if isinstance(value, bool):
+        return None
+    try:
+        num = int(value)
+    except (TypeError, ValueError):
+        return None
+    return num if num > 0 and str(num) == str(value).strip() else None
+
+
+def _validate_template_id(conn, value):
+    """Return (template_id | None, error | None). Blank/None = no template."""
+    if value in (None, ""):
+        return None, None
+    tid = _as_id(value)
+    if tid is None or not get_template_by_id(conn, tid):
+        return None, f"Template {value!r} does not exist"
+    return tid, None
+
+
 @app.route("/api/queue", methods=["POST"])
 def api_add_to_queue():
-    data       = request.get_json(silent=True) or {}
-    release_id = data.get("release_id")
-    if not release_id:
-        return jsonify({"error": "release_id is required"}), 400
-    user_price  = data.get("user_price")       # float or None
-    template_id = data.get("template_id")
-    user_notes  = data.get("user_notes", "")
-    media_condition = data.get("media_condition")  # None = inherit release grade
+    data = request.get_json(silent=True) or {}
+
+    release_id = _as_id(data.get("release_id"))
+    if release_id is None:
+        return _bad_request("release_id must be a positive integer")
+
+    raw_price = data.get("user_price")
+    if raw_price in (None, ""):
+        user_price = None
+    elif isinstance(raw_price, bool) or whole_price(raw_price) is None:
+        return _bad_request("user_price must be a non-negative number or blank")
+    else:
+        user_price = float(raw_price)
+
+    user_notes = data.get("user_notes") or ""
+    if not isinstance(user_notes, str):
+        return _bad_request("user_notes must be text")
+
+    # None = inherit the release's grade; '' = explicitly no grade
+    media_condition = data.get("media_condition")
+    if media_condition is not None and media_condition != "" and media_condition not in GRADES:
+        return _bad_request(f"media_condition must be one of {sorted(GRADES)} or blank")
+
     conn = get_connection()
     try:
+        if not get_release_by_id(conn, release_id):
+            return _bad_request(f"Release {release_id} is not in the collection")
+        template_id, err = _validate_template_id(conn, data.get("template_id"))
+        if err:
+            return _bad_request(err)
         item_id = add_to_queue(conn, release_id, user_price, template_id,
                                user_notes, media_condition)
     finally:
@@ -446,15 +496,26 @@ def api_add_to_queue():
 def api_bulk_add_to_queue():
     """Add multiple releases to the queue from the collection multi-select."""
     data        = request.get_json(silent=True) or {}
-    release_ids = data.get("release_ids") or []
-    template_id = data.get("template_id")
-    if not release_ids:
-        return jsonify({"error": "release_ids is required"}), 400
+    raw_ids     = data.get("release_ids") or []
+    if not isinstance(raw_ids, list) or not raw_ids:
+        return _bad_request("release_ids must be a non-empty list")
+    release_ids = [_as_id(r) for r in raw_ids]
+    if None in release_ids:
+        return _bad_request("release_ids must all be positive integers")
+
     conn = get_connection()
     try:
-        added = []
-        for rid in release_ids:
-            added.append(add_to_queue(conn, rid, None, template_id, ""))
+        template_id, err = _validate_template_id(conn, data.get("template_id"))
+        if err:
+            return _bad_request(err)
+        # Check every id up front so a bad one can't leave a half-added batch
+        placeholders = ",".join("?" * len(set(release_ids)))
+        found = {r["id"] for r in conn.execute(
+            f"SELECT id FROM releases WHERE id IN ({placeholders})", list(set(release_ids)))}
+        missing = sorted(set(release_ids) - found)
+        if missing:
+            return _bad_request(f"Not in the collection: {missing[:10]}")
+        added = [add_to_queue(conn, rid, None, template_id, "") for rid in release_ids]
     finally:
         conn.close()
     return jsonify({"added": len(added), "ids": added}), 201
@@ -493,6 +554,8 @@ def api_export_single_label():
 
     if not release_id:
         return jsonify({"error": "release_id is required"}), 400
+    if user_price is not None and whole_price(user_price) is None:
+        return jsonify({"error": "user_price must be a non-negative number"}), 400
 
     conn = get_connection()
     try:
